@@ -15,7 +15,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, Response
 from app.schemas import AnalyzeRequest, VerifyRequest, ChatRequest
@@ -32,6 +32,7 @@ from app.database import (
     get_analysis_by_id,
 )
 from app.services.analyzer import analyze_content
+from app.services.project_analyzer import analyze_project_archive
 from app.services.verification import verify_fix
 from app.schemas import TestGenerationRequest
 from app.services.test_generator import generate_tests
@@ -131,6 +132,50 @@ async def analyze(request: AnalyzeRequest):
             status_code=500,
             detail="Analysis failed. Check the backend logs."
         ) from error
+
+
+
+@app.post("/api/analyze-project")
+async def analyze_project(file: UploadFile = File(...)):
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a ZIP project archive."
+        )
+
+    try:
+        archive_bytes = await file.read(10 * 1024 * 1024 + 1)
+
+        if len(archive_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="ZIP file exceeds the 10 MB upload limit."
+            )
+
+        result = analyze_project_archive(archive_bytes)
+
+        return {
+            "project_name": file.filename,
+            **result
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        ) from error
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Project analysis failed. Check backend logs."
+        ) from error
+
+    finally:
+        await file.close()
 
 
 

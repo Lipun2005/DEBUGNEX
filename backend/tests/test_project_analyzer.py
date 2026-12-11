@@ -1,0 +1,161 @@
+
+import io
+import unittest
+import zipfile
+
+from app.services.project_analyzer import (
+    analyze_project_archive,
+    build_dependency_map
+)
+
+
+def create_zip(files):
+    buffer = io.BytesIO()
+
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for filename, content in files.items():
+            archive.writestr(filename, content)
+
+    return buffer.getvalue()
+
+
+class TestProjectAnalyzer(unittest.TestCase):
+
+    def test_analyze_multiple_python_files(self):
+        archive = create_zip({
+            "app.py": """
+TypeError: unsupported operand type(s) for +: 'int' and 'str'
+total += item["price"]
+""",
+            "utils.py": """
+def calculate_total(items):
+    return sum(items)
+"""
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["project_file_count"], 2)
+        self.assertIn("app.py", result["analyzed_files"])
+        self.assertIn("utils.py", result["analyzed_files"])
+        self.assertGreaterEqual(result["findings_count"], 1)
+        self.assertFalse(result["execution_performed"])
+
+    def test_reject_invalid_zip(self):
+        with self.assertRaises(ValueError):
+            analyze_project_archive(b"not a valid zip file")
+
+    def test_reject_empty_archive(self):
+        with self.assertRaises(ValueError):
+            analyze_project_archive(b"")
+
+    def test_reject_unsafe_path(self):
+        archive = create_zip({
+            "../outside.py": "print('unsafe')"
+        })
+
+        with self.assertRaises(ValueError):
+            analyze_project_archive(archive)
+
+    def test_ignore_unsupported_files(self):
+        archive = create_zip({
+            "notes.txt": "This is a text file.",
+            "image.png": "not an image"
+        })
+
+        with self.assertRaises(ValueError):
+            analyze_project_archive(archive)
+
+    def test_ignore_dependency_directories(self):
+        archive = create_zip({
+            "app.py": "print('hello')",
+            "node_modules/package/index.js": "throw new Error('ignored')"
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["project_file_count"], 1)
+        self.assertEqual(result["analyzed_files"], ["app.py"])
+
+    def test_detect_python_syntax_error(self):
+        archive = create_zip({
+            "broken.py": (
+                "def calculate_total():\n"
+                "    total = 10\n"
+                "    if total > 5\n"
+                "        return total\n"
+            )
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["findings_count"], 1)
+
+        finding = result["findings"][0]
+
+        self.assertEqual(
+            finding["error_type"],
+            "Python Syntax Error"
+        )
+        self.assertEqual(finding["error_line"], 3)
+        self.assertEqual(finding["analysis_source"], "Python AST")
+
+    def test_detect_typescript_syntax_error(self):
+        archive = create_zip({
+            "src/broken.ts": (
+                "const total: number = 10;\n"
+                "function calculate() {\n"
+                "    return total + ;\n"
+                "}\n"
+            )
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["findings_count"], 1)
+
+        finding = result["findings"][0]
+
+        self.assertEqual(
+            finding["error_type"],
+            "JavaScript/TypeScript Syntax Error"
+        )
+        self.assertEqual(finding["error_line"], 3)
+        self.assertEqual(
+            finding["analysis_source"],
+            "TypeScript Compiler"
+        )
+
+    def test_detect_javascript_file_dependencies(self):
+        files = {
+            "src/App.tsx": 'import { helper } from "./utils/helper";',
+            "src/utils/helper.ts": "export const helper = () => 1;"
+        }
+
+        result = build_dependency_map(files)
+
+        self.assertEqual(
+            result["dependencies"]["src/App.tsx"],
+            ["src/utils/helper.ts"]
+        )
+        self.assertEqual(result["dependency_count"], 1)
+        self.assertEqual(result["files_with_dependencies"], 1)
+
+    def test_detect_python_file_dependencies(self):
+        files = {
+            "main.py": "from utils import calculate",
+            "utils.py": "def calculate():\n    return 1"
+        }
+
+        result = build_dependency_map(files)
+
+        self.assertEqual(
+            result["dependencies"]["main.py"],
+            ["utils.py"]
+        )
+        self.assertEqual(result["dependency_count"], 1)
+        self.assertEqual(result["files_with_dependencies"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

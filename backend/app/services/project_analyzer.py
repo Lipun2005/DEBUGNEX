@@ -1,0 +1,384 @@
+import ast
+from io import BytesIO
+from pathlib import PurePosixPath
+import stat
+import re
+import zipfile
+import json
+import subprocess
+from pathlib import Path
+
+
+from app.services.analyzer import analyze_content
+
+
+MAX_ARCHIVE_SIZE = 10 * 1024 * 1024
+MAX_FILE_SIZE = 100 * 1024
+MAX_TOTAL_SIZE = 2 * 1024 * 1024
+MAX_FILES = 100
+
+ALLOWED_EXTENSIONS = {
+    ".py", ".js", ".jsx", ".ts", ".tsx",
+    ".java", ".c", ".cpp", ".h", ".cs",
+    ".go", ".rs", ".php", ".rb",
+    ".html", ".css", ".json", ".xml",
+    ".yaml", ".yml", ".toml", ".sql"
+}
+
+IGNORED_DIRECTORIES = {
+    "node_modules", ".git", ".venv", "venv",
+    "__pycache__", "dist", "build"
+}
+
+
+def check_python_syntax(file_path: str, content: str) -> dict | None:
+    try:
+        ast.parse(content, filename=file_path)
+        return None
+
+    except SyntaxError as error:
+        return {
+            "file_path": file_path,
+            "language": "python",
+            "error_type": "Python Syntax Error",
+            "severity": "high",
+            "root_cause": error.msg,
+            "suggested_fix": "Review and correct the Python syntax at the reported line.",
+            "error_line": error.lineno,
+            "source_context": error.text.strip() if error.text else None,
+            "confidence": 100,
+            "analysis_source": "Python AST"
+        }
+
+
+
+def check_typescript_syntax(file_path: str, content: str) -> dict | None:
+    project_root = Path(__file__).resolve().parents[3]
+    typescript_path = (
+        project_root
+        / "frontend"
+        / "node_modules"
+        / "typescript"
+    )
+
+    if not typescript_path.exists():
+        return None
+
+    extension = Path(file_path).suffix.lower()
+
+    script_kind = {
+        ".js": "JS",
+        ".jsx": "JSX",
+        ".ts": "TS",
+        ".tsx": "TSX"
+    }.get(extension, "TS")
+
+    node_script = f"""
+const ts = require({json.dumps(str(typescript_path))});
+let input = "";
+
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", chunk => input += chunk);
+process.stdin.on("end", () => {{
+    const data = JSON.parse(input);
+
+    const kinds = {{
+        JS: ts.ScriptKind.JS,
+        JSX: ts.ScriptKind.JSX,
+        TS: ts.ScriptKind.TS,
+        TSX: ts.ScriptKind.TSX
+    }};
+
+    const result = ts.transpileModule(data.content, {{
+        fileName: data.file_path,
+        reportDiagnostics: true,
+        compilerOptions: {{
+            jsx: ts.JsxEmit.Preserve,
+            target: ts.ScriptTarget.ES2020
+        }}
+    }});
+
+    const diagnostics = (result.diagnostics || []).map(d => {{
+        const position = d.file && d.start !== undefined
+            ? d.file.getLineAndCharacterOfPosition(d.start)
+            : null;
+
+        return {{
+            message: ts.flattenDiagnosticMessageText(d.messageText, "\\\\n"),
+            line: position ? position.line + 1 : null
+        }};
+    }});
+
+    process.stdout.write(JSON.stringify(diagnostics));
+}});
+"""
+
+    try:
+        completed = subprocess.run(
+            ["node", "-e", node_script],
+            input=json.dumps({
+                "file_path": file_path,
+                "content": content,
+                "script_kind": script_kind
+            }),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True
+        )
+
+        diagnostics = json.loads(completed.stdout)
+
+    except (subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+
+    if not diagnostics:
+        return None
+
+    first_error = diagnostics[0]
+
+    return {
+        "file_path": file_path,
+        "language": "typescript" if extension in {".ts", ".tsx"} else "javascript",
+        "error_type": "JavaScript/TypeScript Syntax Error",
+        "severity": "high",
+        "root_cause": first_error["message"],
+        "suggested_fix": "Review the reported syntax error and correct the source code.",
+        "error_line": first_error["line"],
+        "source_context": None,
+        "confidence": 100,
+        "analysis_source": "TypeScript Compiler"
+    }
+
+
+
+def build_dependency_map(extracted_files: dict) -> dict:
+    known_files = set(extracted_files.keys())
+    dependencies = {}
+
+    for file_path, content in extracted_files.items():
+        extension = PurePosixPath(file_path).suffix.lower()
+        imports = set()
+
+        if extension == ".py":
+            try:
+                tree = ast.parse(content)
+
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            imports.add(alias.name)
+
+                    elif isinstance(node, ast.ImportFrom):
+                        if node.module:
+                            imports.add(node.module)
+
+            except SyntaxError:
+                pass
+
+        elif extension in {".js", ".jsx", ".ts", ".tsx"}:
+            patterns = [
+                r'import\s+(?:[^"\']*?\s+from\s+)?["\']([^"\']+)["\']',
+                r'require\(["\']([^"\']+)["\']\)',
+                r'import\(["\']([^"\']+)["\']\)'
+            ]
+
+            for pattern in patterns:
+                imports.update(re.findall(pattern, content))
+
+        resolved_files = []
+
+        for imported in sorted(imports):
+            if imported.startswith("."):
+                base = PurePosixPath(file_path).parent
+                candidate = str(base.joinpath(imported))
+
+                possible_paths = [
+                    candidate,
+                    candidate + ".py",
+                    candidate + ".js",
+                    candidate + ".jsx",
+                    candidate + ".ts",
+                    candidate + ".tsx",
+                    candidate + "/index.js",
+                    candidate + "/index.ts",
+                    candidate + "/index.tsx"
+                ]
+
+                for possible in possible_paths:
+                    normalized = str(PurePosixPath(possible))
+
+                    if normalized in known_files:
+                        resolved_files.append(normalized)
+                        break
+
+            elif extension == ".py":
+                module_path = imported.replace(".", "/")
+
+                for possible in (
+                    module_path + ".py",
+                    module_path + "/__init__.py"
+                ):
+                    if possible in known_files:
+                        resolved_files.append(possible)
+                        break
+
+        dependencies[file_path] = sorted(set(resolved_files))
+
+    return {
+        "dependencies": dependencies,
+        "dependency_count": sum(
+            len(items) for items in dependencies.values()
+        ),
+        "files_with_dependencies": sum(
+            bool(items) for items in dependencies.values()
+        )
+    }
+
+
+
+def analyze_project_archive(archive_bytes: bytes) -> dict:
+    if not archive_bytes:
+        raise ValueError("The uploaded ZIP file is empty.")
+
+    if len(archive_bytes) > MAX_ARCHIVE_SIZE:
+        raise ValueError("ZIP file exceeds the 10 MB upload limit.")
+
+    extracted_files = {}
+    total_size = 0
+
+    try:
+        with zipfile.ZipFile(BytesIO(archive_bytes)) as archive:
+            entries = archive.infolist()
+
+            if len(entries) > MAX_FILES:
+                raise ValueError("Project contains too many files. Maximum: 100.")
+
+            for entry in entries:
+                if entry.is_dir():
+                    continue
+
+                normalized_name = entry.filename.replace("\\", "/")
+                path = PurePosixPath(normalized_name)
+
+                if (
+                    path.is_absolute()
+                    or ".." in path.parts
+                    or ":" in normalized_name
+                    or not path.parts
+                ):
+                    raise ValueError("ZIP contains an unsafe file path.")
+
+                if any(part in IGNORED_DIRECTORIES for part in path.parts):
+                    continue
+
+                extension = path.suffix.lower()
+
+                if extension not in ALLOWED_EXTENSIONS:
+                    continue
+
+                unix_mode = entry.external_attr >> 16
+
+                if stat.S_ISLNK(unix_mode):
+                    raise ValueError("ZIP contains a symbolic link.")
+
+                if entry.file_size > MAX_FILE_SIZE:
+                    raise ValueError(
+                        f"File exceeds the 100 KB limit: {normalized_name}"
+                    )
+
+                total_size += entry.file_size
+
+                if total_size > MAX_TOTAL_SIZE:
+                    raise ValueError(
+                        "Extracted project files exceed the 2 MB limit."
+                    )
+
+                content_bytes = archive.read(entry)
+
+                if len(content_bytes) > MAX_FILE_SIZE:
+                    raise ValueError("A project file exceeded its size limit.")
+
+                try:
+                    content = content_bytes.decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+
+                extracted_files[normalized_name] = content
+
+    except zipfile.BadZipFile as error:
+        raise ValueError("The uploaded file is not a valid ZIP archive.") from error
+
+    if not extracted_files:
+        raise ValueError("No supported source files were found in the ZIP.")
+
+    
+    findings = []
+
+    language_by_extension = {
+        ".py": "python",
+        ".js": "javascript",
+        ".jsx": "javascript",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".java": "java",
+        ".c": "c",
+        ".cpp": "cpp",
+        ".cs": "csharp",
+        ".go": "go",
+        ".rs": "rust",
+        ".php": "php",
+        ".rb": "ruby"
+    }
+
+    for file_path, content in extracted_files.items():
+        extension = PurePosixPath(file_path).suffix.lower()
+        requested_language = language_by_extension.get(
+            extension, "auto"
+        )
+
+
+
+        if requested_language == "python":
+            syntax_finding = check_python_syntax(file_path, content)
+
+            if syntax_finding:
+                findings.append(syntax_finding)
+                continue
+
+        elif extension in {".js", ".jsx", ".ts", ".tsx"}:
+            syntax_finding = check_typescript_syntax(file_path, content)
+
+            if syntax_finding:
+                findings.append(syntax_finding)
+                continue
+
+        result = analyze_content(content, requested_language)
+
+
+        if result.get("error_type") != "Unknown error":
+
+            findings.append({
+                "file_path": file_path,
+                "language": result.get("language"),
+                "error_type": result.get("error_type"),
+                "severity": result.get("severity"),
+                "root_cause": result.get("root_cause"),
+                "suggested_fix": result.get("suggested_fix"),
+                "error_line": result.get("error_line"),
+                "source_context": result.get("source_context"),
+                "confidence": result.get("confidence")
+            })
+
+    project_map = build_dependency_map(extracted_files)
+    return {
+        "project_file_count": len(extracted_files),
+        "analyzed_files": list(extracted_files.keys()),
+        "findings_count": len(findings),
+        "findings": findings,
+        "dependency_map": project_map["dependencies"],
+        "dependency_count": project_map["dependency_count"],
+        "files_with_dependencies": project_map["files_with_dependencies"],
+        "analysis_mode": "static multi-file analysis",
+        "execution_performed": False
+    }
