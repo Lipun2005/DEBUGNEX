@@ -40,13 +40,11 @@ from app.services.gemini_service import (
     stream_chat_with_gemini,
     analyze_with_gemini
 )
-
 app = FastAPI(
     title="DEBUGNEX API",
     description="Intelligent, Context-Aware AI Debugging Platform",
     version="1.0.0"
 )
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -57,8 +55,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "PUT"],
     allow_headers=["Content-Type"]
 )
-
-
 @app.on_event("startup")
 def startup():
     initialize_database()
@@ -91,25 +87,33 @@ async def analyze(request: AnalyzeRequest):
             request.content,
             request.language
         )
-
         # Step 2: Ask Gemini to improve the diagnosis.
         ai_result = await analyze_with_gemini(
             request.content,
             result,
             request.language
         )
-
-        # Step 3: Use Gemini only if its response is valid.
+        # Step 3: Merge Gemini diagnosis without losing
+        # source locations extracted from actual tracebacks.
         if ai_result is not None:
+            location_fields = {
+                "error_line": result.get("error_line"),
+                "file_path": result.get("file_path"),
+                "source_context": result.get("source_context"),
+                "location_confidence": result.get("location_confidence", 0)
+            }
+
             ai_result["confidence"] = result["confidence"]
 
             result = {
                 **result,
                 **ai_result,
+                **location_fields,
                 "engine": "hybrid-gemini"
             }
         else:
             result["engine"] = "rule-based (Gemini unavailable)"
+
 
         # Step 4: Save the final analysis.
         analysis_id = save_analysis(
@@ -117,7 +121,6 @@ async def analyze(request: AnalyzeRequest):
             result,
             request.content
         )
-
         return {
             "id": analysis_id,
             **result
@@ -199,20 +202,17 @@ async def debugging_chat_stream(request: ChatRequest):
                 status_code=404,
                 detail="Conversation not found."
             )
-
     save_chat_message(
         conversation_id,
         "user",
         request.message
     )
-
     async def generate():
         yield (
             "data: " +
             json.dumps({"conversation_id": conversation_id}) +
             "\n\n"
         )
-
         assistant_response = ""
         buffer = ""
 
@@ -246,7 +246,6 @@ async def debugging_chat_stream(request: ChatRequest):
                 "assistant",
                 assistant_response
             )
-
     return StreamingResponse(
         generate(),
         media_type="text/event-stream",
@@ -256,7 +255,6 @@ async def debugging_chat_stream(request: ChatRequest):
             "X-Accel-Buffering": "no"
         }
     )
-
 @app.get("/api/conversations")
 async def list_conversations():
     return get_conversations()
@@ -279,7 +277,6 @@ async def conversation_messages(conversation_id: int):
             status_code=404,
             detail="Conversation not found."
         )
-
     return get_chat_messages(conversation_id)
 @app.delete("/api/conversations/{conversation_id}")
 async def remove_conversation(conversation_id: int):
@@ -290,7 +287,6 @@ async def remove_conversation(conversation_id: int):
             status_code=404,
             detail="Conversation not found."
         )
-
     return {"message": "Conversation deleted successfully."}
 @app.put("/api/conversations/{conversation_id}")
 async def update_conversation_title(
@@ -304,18 +300,15 @@ async def update_conversation_title(
             status_code=400,
             detail="Title must contain between 1 and 100 characters."
         )
-
     renamed = rename_conversation(
         conversation_id,
         new_title
     )
-
     if not renamed:
         raise HTTPException(
             status_code=404,
             detail="Conversation not found."
         )
-
     return {"message": "Conversation renamed successfully."}
 @app.get("/api/analyses/{analysis_id}/report")
 async def download_analysis_report(analysis_id: int):
@@ -326,7 +319,6 @@ async def download_analysis_report(analysis_id: int):
             status_code=404,
             detail="Analysis not found."
         )
-
     buffer = BytesIO()
 
     document = SimpleDocTemplate(
@@ -337,7 +329,6 @@ async def download_analysis_report(analysis_id: int):
         topMargin=20 * mm,
         bottomMargin=20 * mm,
     )
-
     styles = getSampleStyleSheet()
 
     title_style = ParagraphStyle(
@@ -347,7 +338,6 @@ async def download_analysis_report(analysis_id: int):
         textColor=colors.HexColor("#242922"),
         spaceAfter=8,
     )
-
     heading_style = ParagraphStyle(
         "ReportHeading",
         parent=styles["Heading2"],
@@ -355,7 +345,6 @@ async def download_analysis_report(analysis_id: int):
         spaceBefore=12,
         spaceAfter=6,
     )
-
     body_style = styles["BodyText"]
 
     code_style = styles["Code"]
@@ -386,6 +375,42 @@ async def download_analysis_report(analysis_id: int):
     ]))
 
     story.append(table)
+
+    # Diagnostic source location
+    story.append(Paragraph("Diagnostic Location", heading_style))
+
+    location_details = [
+        ["Affected File", str(analysis.get("file_path") or "Not identified")],
+        [
+            "Error Line",
+            str(analysis.get("error_line") or "Not identified")
+        ],
+        [
+            "Location Confidence",
+            f'{analysis.get("location_confidence") or 0}%'
+        ],
+    ]
+
+    location_table = Table(
+        location_details,
+        colWidths=[40 * mm, 125 * mm]
+    )
+    location_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F1EBDD")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#242922")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#D8D2C7")),
+        ("PADDING", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+
+    story.append(location_table)
+
+    if analysis.get("source_context"):
+        story.append(Paragraph("Source Context", heading_style))
+        story.append(Preformatted(
+            str(analysis["source_context"]),
+            code_style
+        ))
 
     sections = [
         ("Root Cause", analysis["root_cause"]),

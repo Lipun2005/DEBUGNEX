@@ -142,15 +142,19 @@ const sendChatMessage = async () => {
         conversation: chatMessages.slice(-10),
         conversation_id: conversationId,
         analysis_context: analysis
-          ? {
-              error_type: analysis.error_type,
-              root_cause: analysis.root_cause,
-              explanation: analysis.explanation,
-              language: analysis.language,
-              suggested_fix: analysis.suggested_fix,
-              corrected_code: analysis.corrected_code
-            }
-          : null
+  ? {
+      error_type: analysis.error_type,
+      root_cause: analysis.root_cause,
+      explanation: analysis.explanation,
+      language: analysis.language,
+      suggested_fix: analysis.suggested_fix,
+      corrected_code: analysis.corrected_code,
+      file_path: analysis.file_path,
+      error_line: analysis.error_line,
+      source_context: analysis.source_context,
+      location_confidence: analysis.location_confidence
+    }
+  : null
       })
     });
 
@@ -1120,8 +1124,34 @@ if (result.corrected_code) {
       </div>
       <p>{analysis.suggested_fix}</p>
 
-      <div>
+            <div>
         <span>04</span>
+        <strong>Diagnostic Location</strong>
+      </div>
+
+      <div className="diagnostic-location">
+        <p>
+          <strong>File:</strong>{" "}
+          {analysis.file_path || "Not identified"}
+        </p>
+        <p>
+          <strong>Error Line:</strong>{" "}
+          {analysis.error_line ?? "Not identified"}
+        </p>
+        <p>
+          <strong>Location Confidence:</strong>{" "}
+          {analysis.location_confidence ?? 0}%
+        </p>
+
+        {analysis.source_context && (
+          <pre className="code-input">
+            {analysis.source_context}
+          </pre>
+        )}
+      </div>
+
+      <div>
+        <span>05</span>
         <strong>Analysis details</strong>
       </div>
       <p>
@@ -1135,7 +1165,7 @@ if (result.corrected_code) {
 {analysis.corrected_code && (
   <>
     <div>
-      <span>05</span>
+      <span>06</span>
       <strong>Corrected code</strong>
     </div>
 
@@ -1163,7 +1193,7 @@ if (result.corrected_code) {
     </div>
 
     <div>
-      <span>06</span>
+      <span>07</span>
       <strong>Before / After comparison</strong>
     </div>
 

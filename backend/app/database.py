@@ -30,6 +30,27 @@ def initialize_database():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+                # Safely add diagnostic-location fields to existing databases.
+        existing_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(analyses)"
+            ).fetchall()
+        }
+
+        new_columns = {
+            "error_line": "INTEGER",
+            "file_path": "TEXT",
+            "source_context": "TEXT",
+            "location_confidence": "INTEGER"
+        }
+
+        for column_name, column_type in new_columns.items():
+            if column_name not in existing_columns:
+                connection.execute(
+                    f"ALTER TABLE analyses ADD COLUMN "
+                    f"{column_name} {column_type}"
+                )
 
         connection.execute("""
             CREATE TABLE IF NOT EXISTS conversations (
@@ -54,14 +75,17 @@ def initialize_database():
         connection.commit()
 
 
+
 def save_analysis(project_name, result, original_content):
     with get_connection() as connection:
         cursor = connection.execute("""
             INSERT INTO analyses (
                 project_name, language, error_type, severity,
                 root_cause, explanation, suggested_fix,
-                corrected_code, confidence, engine, original_content
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                corrected_code, confidence, engine, original_content,
+                error_line, file_path, source_context,
+                location_confidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             project_name,
             result["language"],
@@ -73,8 +97,13 @@ def save_analysis(project_name, result, original_content):
             result.get("corrected_code"),
             result["confidence"],
             result["engine"],
-            original_content
+            original_content,
+            result.get("error_line"),
+            result.get("file_path"),
+            result.get("source_context"),
+            result.get("location_confidence")
         ))
+
         connection.commit()
         return cursor.lastrowid
 

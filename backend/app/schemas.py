@@ -21,6 +21,10 @@ class AnalysisResponse(BaseModel):
     corrected_code: str | None = None
     confidence: int
     engine: str
+    error_line: int | None = None
+    file_path: str | None = None
+    source_context: str | None = None
+    location_confidence: int = 0
     prevention_tips: list[str]
 
 

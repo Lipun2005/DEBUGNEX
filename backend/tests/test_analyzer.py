@@ -1,6 +1,11 @@
+
 import unittest
 
-from app.services.analyzer import analyze_content, detect_language
+from app.services.analyzer import (
+    analyze_content,
+    detect_language,
+    extract_diagnostic_location
+)
 
 
 class TestLanguageDetection(unittest.TestCase):
@@ -34,16 +39,41 @@ total += item["price"]
         self.assertGreaterEqual(result["confidence"], 90)
         self.assertIsNotNone(result["corrected_code"])
 
+    def test_detect_innermost_traceback_location(self):
+        content = '''Traceback (most recent call last):
+  File "app.py", line 18, in <module>
+    result = calculate_total(items)
+  File "app.py", line 12, in calculate_total
+    total += item["price"]
+TypeError: unsupported operand type(s) for +=
+'''
+
+        result = extract_diagnostic_location(content)
+
+        self.assertEqual(result["error_line"], 12)
+        self.assertEqual(result["file_path"], "app.py")
+        self.assertEqual(
+            result["source_context"],
+            'total += item["price"]'
+        )
+        self.assertEqual(result["location_confidence"], 95)
+
     def test_detect_key_error(self):
         result = analyze_content("KeyError: 'name'", "python")
         self.assertEqual(result["error_type"], "KeyError")
 
     def test_detect_index_error(self):
-        result = analyze_content("IndexError: list index out of range", "python")
+        result = analyze_content(
+            "IndexError: list index out of range",
+            "python"
+        )
         self.assertEqual(result["error_type"], "IndexError")
 
     def test_unknown_error_has_low_confidence(self):
-        result = analyze_content("Something unusual happened", "python")
+        result = analyze_content(
+            "Something unusual happened",
+            "python"
+        )
         self.assertEqual(result["error_type"], "Unknown error")
         self.assertLessEqual(result["confidence"], 30)
 

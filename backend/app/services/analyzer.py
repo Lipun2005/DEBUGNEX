@@ -1,6 +1,45 @@
 
 import re
 
+def extract_diagnostic_location(content):
+    matches = list(re.finditer(
+        r'File ["\']([^"\']+)["\'], line (\d+)',
+        content
+    ))
+
+    if not matches:
+        return {
+            "error_line": None,
+            "file_path": None,
+            "source_context": None,
+            "location_confidence": 0
+        }
+
+    # Select the final (innermost) traceback frame.
+    match = matches[-1]
+
+    file_path = match.group(1)
+    error_line = int(match.group(2))
+
+    lines = content.splitlines()
+    header_line_index = content.count("\n", 0, match.start())
+
+    source_context = None
+
+    for following_line in lines[header_line_index + 1:]:
+        if following_line.strip():
+            source_context = following_line.strip()
+            break
+
+    confidence = 95 if source_context else 75
+
+    return {
+        "error_line": error_line,
+        "file_path": file_path,
+        "source_context": source_context,
+        "location_confidence": confidence
+    }
+
 
 def detect_language(content, requested="auto"):
     if requested.lower() != "auto":
@@ -244,5 +283,7 @@ def analyze_content(content, requested_language="auto"):
                 ),
                 "confidence": 85
             })
+
+    result.update(extract_diagnostic_location(content))
 
     return result
