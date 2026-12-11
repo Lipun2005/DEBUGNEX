@@ -5,7 +5,8 @@ import zipfile
 
 from app.services.project_analyzer import (
     analyze_project_archive,
-    build_dependency_map
+    build_dependency_map,
+    get_related_project_context
 )
 
 
@@ -156,6 +157,66 @@ def calculate_total(items):
         self.assertEqual(result["dependency_count"], 1)
         self.assertEqual(result["files_with_dependencies"], 1)
 
+
+    def test_get_related_project_context_finds_dependencies(self):
+        files = {
+            "src/app.py": "import service",
+            "src/service.py": "def run(): pass",
+            "src/other.py": "x = 1"
+        }
+
+        dependencies = {
+            "src/app.py": ["src/service.py"],
+            "src/service.py": [],
+            "src/other.py": []
+        }
+
+        result = get_related_project_context(
+            "src/app.py", files, dependencies
+        )
+
+        self.assertEqual(
+            list(result.keys()),
+            ["src/service.py"]
+        )
+
+    def test_get_related_project_context_finds_reverse_dependencies(self):
+        files = {
+            "src/app.py": "def run(): pass",
+            "src/service.py": "import app",
+            "src/other.py": "x = 1"
+        }
+
+        dependencies = {
+            "src/app.py": [],
+            "src/service.py": ["src/app.py"],
+            "src/other.py": []
+        }
+
+        result = get_related_project_context(
+            "src/app.py", files, dependencies
+        )
+
+        self.assertEqual(
+            list(result.keys()),
+            ["src/service.py"]
+        )
+
+    def test_get_related_project_context_limits_files(self):
+        files = {
+            f"src/module{i}.py": f"value = {i}"
+            for i in range(12)
+        }
+
+        dependencies = {
+            "src/main.py": list(files.keys())
+        }
+
+        result = get_related_project_context(
+            "src/main.py", files, dependencies
+        )
+
+        self.assertEqual(len(result), 8)
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,10 @@ from app.database import (
     get_analysis_by_id,
 )
 from app.services.analyzer import analyze_content
-from app.services.project_analyzer import analyze_project_archive
+from app.services.project_analyzer import (
+    analyze_project_archive,
+    get_related_project_context
+)
 from app.services.verification import verify_fix
 from app.schemas import TestGenerationRequest
 from app.services.test_generator import generate_tests
@@ -135,6 +138,7 @@ async def analyze(request: AnalyzeRequest):
 
 
 
+
 @app.post("/api/analyze-project")
 async def analyze_project(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".zip"):
@@ -153,6 +157,67 @@ async def analyze_project(file: UploadFile = File(...)):
             )
 
         result = analyze_project_archive(archive_bytes)
+
+        # Keep extracted source files internal.
+        file_contents = result.pop("_file_contents", {})
+
+        dependency_map = result.get("dependency_map", {})
+
+        # Limit Gemini calls to the first five findings.
+        ai_analyzed_count = 0
+
+        for finding in result.get("findings", [])[:5]:
+            file_path = finding.get("file_path")
+
+            if not file_path or file_path not in file_contents:
+                continue
+
+            source_content = file_contents[file_path]
+
+            related_files = get_related_project_context(
+                file_path,
+                file_contents,
+                dependency_map
+            )
+
+            static_language = finding.get("language", "unknown")
+
+            if static_language == "python":
+                requested_language = "python"
+            elif static_language in {"javascript", "typescript"}:
+                requested_language = "javascript"
+            else:
+                continue
+
+            ai_result = await analyze_with_gemini(
+                source_content,
+                finding,
+                requested_language,
+                project_context=related_files
+            )
+
+            if ai_result is not None:
+                # Preserve confirmed static-analysis evidence.
+                preserved_fields = {
+                    key: finding.get(key)
+                    for key in (
+                        "file_path",
+                        "error_line",
+                        "source_context",
+                        "confidence"
+                    )
+                    if key in finding
+                }
+
+                finding.update(ai_result)
+                finding.update(preserved_fields)
+
+                finding["engine"] = "hybrid-gemini"
+                finding["related_files_count"] = len(related_files)
+
+                ai_analyzed_count += 1
+
+        result["ai_analyzed_findings"] = ai_analyzed_count
 
         return {
             "project_name": file.filename,
@@ -176,6 +241,7 @@ async def analyze_project(file: UploadFile = File(...)):
 
     finally:
         await file.close()
+
 
 
 

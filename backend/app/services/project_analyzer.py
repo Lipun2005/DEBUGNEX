@@ -237,6 +237,50 @@ def build_dependency_map(extracted_files: dict) -> dict:
 
 
 
+def get_related_project_context(
+    file_path: str,
+    extracted_files: dict,
+    dependency_map: dict,
+    max_files: int = 8,
+    max_chars: int = 8000
+) -> dict:
+    """Select directly connected files for cross-file diagnostics."""
+
+    related_paths = []
+
+    # Files imported by the file containing the finding.
+    direct_dependencies = dependency_map.get(file_path, [])
+
+    if isinstance(direct_dependencies, list):
+        related_paths.extend(direct_dependencies)
+
+    # Files that directly import the file containing the finding.
+    for source_path, dependencies in dependency_map.items():
+        if (
+            isinstance(dependencies, list)
+            and file_path in dependencies
+            and source_path != file_path
+        ):
+            related_paths.append(source_path)
+
+    context = {}
+
+    for related_path in dict.fromkeys(related_paths):
+        if related_path == file_path:
+            continue
+
+        related_content = extracted_files.get(related_path)
+
+        if not isinstance(related_content, str):
+            continue
+
+        context[related_path] = related_content[:max_chars]
+
+        if len(context) >= max_files:
+            break
+
+    return context
+
 def analyze_project_archive(archive_bytes: bytes) -> dict:
     if not archive_bytes:
         raise ValueError("The uploaded ZIP file is empty.")
@@ -380,5 +424,6 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
         "dependency_count": project_map["dependency_count"],
         "files_with_dependencies": project_map["files_with_dependencies"],
         "analysis_mode": "static multi-file analysis",
-        "execution_performed": False
+        "execution_performed": False,
+        "_file_contents": extracted_files
     }
