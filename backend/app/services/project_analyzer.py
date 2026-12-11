@@ -237,6 +237,7 @@ def build_dependency_map(extracted_files: dict) -> dict:
 
 
 
+
 def get_related_project_context(
     file_path: str,
     extracted_files: dict,
@@ -244,42 +245,57 @@ def get_related_project_context(
     max_files: int = 8,
     max_chars: int = 8000
 ) -> dict:
-    """Select directly connected files for cross-file diagnostics."""
+    """Collect related files across multiple dependency levels."""
+
+    if max_files <= 0 or max_chars <= 0:
+        return {}
 
     related_paths = []
+    visited = {file_path}
+    queue = [file_path]
 
-    # Files imported by the file containing the finding.
-    direct_dependencies = dependency_map.get(file_path, [])
+    while queue and len(related_paths) < max_files:
+        current_path = queue.pop(0)
 
-    if isinstance(direct_dependencies, list):
-        related_paths.extend(direct_dependencies)
+        # Files imported by the current file.
+        dependencies = dependency_map.get(current_path, [])
 
-    # Files that directly import the file containing the finding.
-    for source_path, dependencies in dependency_map.items():
-        if (
-            isinstance(dependencies, list)
-            and file_path in dependencies
-            and source_path != file_path
-        ):
-            related_paths.append(source_path)
+        # Files that import the current file.
+        dependents = [
+            source_path
+            for source_path, imports in dependency_map.items()
+            if isinstance(imports, list)
+            and current_path in imports
+        ]
 
-    context = {}
+        neighbors = []
 
-    for related_path in dict.fromkeys(related_paths):
-        if related_path == file_path:
-            continue
+        if isinstance(dependencies, list):
+            neighbors.extend(dependencies)
 
-        related_content = extracted_files.get(related_path)
+        neighbors.extend(sorted(dependents))
 
-        if not isinstance(related_content, str):
-            continue
+        for related_path in neighbors:
+            if related_path in visited:
+                continue
 
-        context[related_path] = related_content[:max_chars]
+            visited.add(related_path)
 
-        if len(context) >= max_files:
-            break
+            related_content = extracted_files.get(related_path)
 
-    return context
+            if not isinstance(related_content, str):
+                continue
+
+            related_paths.append(related_path)
+            queue.append(related_path)
+
+            if len(related_paths) >= max_files:
+                break
+
+    return {
+        path: extracted_files[path][:max_chars]
+        for path in related_paths
+    }
 
 def analyze_project_archive(archive_bytes: bytes) -> dict:
     if not archive_bytes:

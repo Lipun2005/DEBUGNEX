@@ -218,5 +218,50 @@ def calculate_total(items):
 
         self.assertEqual(len(result), 8)
 
+    def test_get_related_project_context_finds_transitive_dependencies(self):
+        files = {
+            "src/app.py": "import service",
+            "src/service.py": "import database",
+            "src/database.py": "def connect(): pass"
+        }
+
+        dependencies = {
+            "src/app.py": ["src/service.py"],
+            "src/service.py": ["src/database.py"],
+            "src/database.py": []
+        }
+
+        result = get_related_project_context(
+            "src/app.py", files, dependencies
+        )
+
+        self.assertEqual(
+            list(result.keys()),
+            ["src/service.py", "src/database.py"]
+        )
+
+    def test_get_related_project_context_handles_cycles(self):
+        files = {
+            "app.py": "import service",
+            "service.py": "import database",
+            "database.py": "import app"
+        }
+
+        dependencies = {
+            "app.py": ["service.py"],
+            "service.py": ["database.py"],
+            "database.py": ["app.py"]
+        }
+
+        result = get_related_project_context(
+            "app.py", files, dependencies
+        )
+
+        self.assertEqual(
+            set(result.keys()),
+            {"service.py", "database.py"}
+        )
+        self.assertEqual(len(result), 2)
+
 if __name__ == "__main__":
     unittest.main()
