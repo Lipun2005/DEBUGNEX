@@ -37,7 +37,8 @@ from app.schemas import TestGenerationRequest
 from app.services.test_generator import generate_tests
 from app.services.gemini_service import (
     chat_with_gemini,
-    stream_chat_with_gemini
+    stream_chat_with_gemini,
+    analyze_with_gemini
 )
 
 app = FastAPI(
@@ -81,14 +82,36 @@ def health():
     }
 
 
+
 @app.post("/api/analyze")
-def analyze(request: AnalyzeRequest):
+async def analyze(request: AnalyzeRequest):
     try:
+        # Step 1: Run the existing rule-based analyzer.
         result = analyze_content(
             request.content,
             request.language
         )
 
+        # Step 2: Ask Gemini to improve the diagnosis.
+        ai_result = await analyze_with_gemini(
+            request.content,
+            result,
+            request.language
+        )
+
+        # Step 3: Use Gemini only if its response is valid.
+        if ai_result is not None:
+            ai_result["confidence"] = result["confidence"]
+
+            result = {
+                **result,
+                **ai_result,
+                "engine": "hybrid-gemini"
+            }
+        else:
+            result["engine"] = "rule-based (Gemini unavailable)"
+
+        # Step 4: Save the final analysis.
         analysis_id = save_analysis(
             request.project_name,
             result,
@@ -105,6 +128,7 @@ def analyze(request: AnalyzeRequest):
             status_code=500,
             detail="Analysis failed. Check the backend logs."
         ) from error
+
 
 
 @app.get("/api/history")
