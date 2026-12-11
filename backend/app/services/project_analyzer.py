@@ -235,6 +235,170 @@ def build_dependency_map(extracted_files: dict) -> dict:
         )
     }
 
+def analyze_function_flows(
+    extracted_files: dict,
+    dependency_map: dict,
+    max_flows: int = 200
+) -> dict:
+    """Statically identify Python function definitions and cross-file calls."""
+
+    if max_flows <= 0:
+        return {
+            "function_definitions": [],
+            "cross_file_calls": [],
+            "cross_file_call_count": 0
+        }
+
+    parsed_files = {}
+    definitions = []
+    definition_index = {}
+
+    for file_path, content in extracted_files.items():
+        if PurePosixPath(file_path).suffix.lower() != ".py":
+            continue
+
+        try:
+            tree = ast.parse(content, filename=file_path)
+        except SyntaxError:
+            continue
+
+        parsed_files[file_path] = tree
+
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                parameters = [
+                    arg.arg for arg in node.args.args
+                ]
+
+                definition = {
+                    "file_path": file_path,
+                    "function": node.name,
+                    "line": node.lineno,
+                    "parameters": parameters
+                }
+
+                definitions.append(definition)
+                definition_index.setdefault(node.name, []).append(
+                    definition
+                )
+
+    cross_file_calls = []
+
+    for file_path, tree in parsed_files.items():
+        dependencies = dependency_map.get(file_path, [])
+        imported_symbols = {}
+        imported_modules = {}
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                module_name = node.module or ""
+                matching_file = next(
+                    (
+                        path for path in dependencies
+                        if path.endswith(
+                            module_name.replace(".", "/") + ".py"
+                        )
+                        or PurePosixPath(path).stem == module_name.split(".")[-1]
+                    ),
+                    None
+                )
+
+                if matching_file:
+                    for alias in node.names:
+                        imported_symbols[alias.asname or alias.name] = (
+                            matching_file,
+                            alias.name
+                        )
+
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    module_name = alias.name.split(".")[0]
+                    matching_file = next(
+                        (
+                            path for path in dependencies
+                            if PurePosixPath(path).stem == module_name
+                        ),
+                        None
+                    )
+
+                    if matching_file:
+                        imported_modules[
+                            alias.asname or module_name
+                        ] = matching_file
+
+        class CallVisitor(ast.NodeVisitor):
+            def __init__(self):
+                self.current_function = "<module>"
+
+            def visit_FunctionDef(self, node):
+                previous = self.current_function
+                self.current_function = node.name
+                self.generic_visit(node)
+                self.current_function = previous
+
+            def visit_AsyncFunctionDef(self, node):
+                self.visit_FunctionDef(node)
+
+            def visit_Call(self, node):
+                target_file = None
+                target_function = None
+
+                if isinstance(node.func, ast.Name):
+                    called_name = node.func.id
+
+                    if called_name in imported_symbols:
+                        target_file, target_function = (
+                            imported_symbols[called_name]
+                        )
+                    else:
+                        matches = definition_index.get(called_name, [])
+                        matches = [
+                            item for item in matches
+                            if item["file_path"] != file_path
+                            and item["file_path"] in dependencies
+                        ]
+
+                        if len(matches) == 1:
+                            target_file = matches[0]["file_path"]
+                            target_function = called_name
+
+                elif isinstance(node.func, ast.Attribute):
+                    if isinstance(node.func.value, ast.Name):
+                        module_alias = node.func.value.id
+
+                        if module_alias in imported_modules:
+                            target_file = imported_modules[module_alias]
+                            target_function = node.func.attr
+
+                if target_file and target_file != file_path:
+                    cross_file_calls.append({
+                        "source_file": file_path,
+                        "caller": self.current_function,
+                        "target_file": target_file,
+                        "callee": target_function,
+                        "line": node.lineno,
+                        "arguments": [
+                            ast.unparse(argument)
+                            for argument in node.args
+                        ]
+                    })
+
+                self.generic_visit(node)
+
+        visitor = CallVisitor()
+        visitor.visit(tree)
+
+        if len(cross_file_calls) >= max_flows:
+            cross_file_calls = cross_file_calls[:max_flows]
+            break
+
+    return {
+        "function_definitions": definitions[:1000],
+        "cross_file_calls": cross_file_calls,
+        "cross_file_call_count": len(cross_file_calls)
+    }
+
+
 
 
 
@@ -430,13 +594,22 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
                 "confidence": result.get("confidence")
             })
 
+    
     project_map = build_dependency_map(extracted_files)
+
+    function_flow_map = analyze_function_flows(
+        extracted_files,
+        project_map["dependencies"]
+    )
+
     return {
+
         "project_file_count": len(extracted_files),
         "analyzed_files": list(extracted_files.keys()),
         "findings_count": len(findings),
         "findings": findings,
         "dependency_map": project_map["dependencies"],
+        "_function_flow_map": function_flow_map,
         "dependency_count": project_map["dependency_count"],
         "files_with_dependencies": project_map["files_with_dependencies"],
         "analysis_mode": "static multi-file analysis",

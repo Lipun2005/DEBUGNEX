@@ -6,6 +6,7 @@ import zipfile
 from app.services.project_analyzer import (
     analyze_project_archive,
     build_dependency_map,
+    analyze_function_flows,
     get_related_project_context
 )
 
@@ -263,5 +264,141 @@ def calculate_total(items):
         )
         self.assertEqual(len(result), 2)
 
+    def test_analyze_function_flows_detects_cross_file_call(self):
+        files = {
+            "src/app.py": (
+                "from service import calculate\n"
+                "def run():\n"
+                "    result = calculate(10)\n"
+            ),
+            "src/service.py": (
+                "def calculate(value):\n"
+                "    return value * 2\n"
+            )
+        }
+
+        dependencies = {
+            "src/app.py": ["src/service.py"],
+            "src/service.py": []
+        }
+
+        result = analyze_function_flows(files, dependencies)
+
+        self.assertEqual(result["cross_file_call_count"], 1)
+
+        call = result["cross_file_calls"][0]
+
+        self.assertEqual(call["source_file"], "src/app.py")
+        self.assertEqual(call["target_file"], "src/service.py")
+        self.assertEqual(call["callee"], "calculate")
+        self.assertEqual(call["line"], 3)
+        self.assertEqual(call["arguments"], ["10"])
+
+    def test_analyze_function_flows_detects_module_call(self):
+        files = {
+            "src/app.py": (
+                "import service\n"
+                "def run():\n"
+                "    result = service.calculate(20)\n"
+            ),
+            "src/service.py": (
+                "def calculate(value):\n"
+                "    return value * 2\n"
+            )
+        }
+
+        dependencies = {
+            "src/app.py": ["src/service.py"],
+            "src/service.py": []
+        }
+
+        result = analyze_function_flows(files, dependencies)
+
+        self.assertEqual(result["cross_file_call_count"], 1)
+
+        call = result["cross_file_calls"][0]
+
+        self.assertEqual(call["target_file"], "src/service.py")
+        self.assertEqual(call["callee"], "calculate")
+        self.assertEqual(call["arguments"], ["20"])
+
+    def test_analyze_function_flows_skips_invalid_python(self):
+        files = {
+            "src/app.py": "def broken(:\n    pass\n",
+            "src/service.py": (
+                "def calculate(value):\n"
+                "    return value * 2\n"
+            )
+        }
+
+        dependencies = {
+            "src/app.py": ["src/service.py"],
+            "src/service.py": []
+        }
+
+        result = analyze_function_flows(files, dependencies)
+
+        self.assertEqual(result["function_definitions"], [
+            {
+                "file_path": "src/service.py",
+                "function": "calculate",
+                "line": 1,
+                "parameters": ["value"]
+            }
+        ])
+        self.assertEqual(result["cross_file_call_count"], 0)
+    def test_project_archive_includes_cross_file_function_flow(self):
+        archive = create_zip({
+            "app.py": (
+                "from service import calculate\n"
+                "def run(:\n"
+                "    return calculate(10, '20')\n"
+            ),
+            "service.py": (
+                "from app import run\n"
+                "def calculate(value, amount):\n"
+                "    return run() + value + amount\n"
+            )
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["findings_count"], 1)
+
+        flow_map = result["_function_flow_map"]
+        calls = flow_map["cross_file_calls"]
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["source_file"], "service.py")
+        self.assertEqual(calls[0]["target_file"], "app.py")
+        self.assertEqual(calls[0]["callee"], "run")
+
+        finding = result["findings"][0]
+        self.assertEqual(finding["file_path"], "app.py")
+
+    def test_related_context_includes_file_with_cross_file_call(self):
+        files = {
+            "app.py": (
+                "from service import calculate\n"
+                "def run(:\n"
+                "    return calculate(10, '20')\n"
+            ),
+            "service.py": (
+                "from app import run\n"
+                "def calculate(value, amount):\n"
+                "    return run() + value + amount\n"
+            )
+        }
+
+        dependency_map = build_dependency_map(files)["dependencies"]
+
+        related = get_related_project_context(
+            "app.py",
+            files,
+            dependency_map
+        )
+
+        self.assertIn("service.py", related)
+        self.assertIn("def calculate", related["service.py"])
 if __name__ == "__main__":
     unittest.main()

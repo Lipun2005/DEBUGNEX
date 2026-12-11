@@ -158,8 +158,9 @@ async def analyze_project(file: UploadFile = File(...)):
 
         result = analyze_project_archive(archive_bytes)
 
-        # Keep extracted source files internal.
+        # Keep extracted source files and flow evidence internal.
         file_contents = result.pop("_file_contents", {})
+        function_flow_map = result.pop("_function_flow_map", {})
 
         dependency_map = result.get("dependency_map", {})
 
@@ -173,7 +174,16 @@ async def analyze_project(file: UploadFile = File(...)):
                 continue
 
             source_content = file_contents[file_path]
-
+            related_flows = [
+                  flow
+                  for flow in function_flow_map.get(
+                      "cross_file_calls", []
+                  )
+                  if (
+                      flow.get("source_file") == file_path
+                      or flow.get("target_file") == file_path
+                  )
+              ][:30]
             related_files = get_related_project_context(
                 file_path,
                 file_contents,
@@ -193,8 +203,11 @@ async def analyze_project(file: UploadFile = File(...)):
                 source_content,
                 finding,
                 requested_language,
-                project_context=related_files
-            )
+                project_context={
+                    "related_files": related_files,
+                    "function_flow": related_flows
+                }
+              )
 
             if ai_result is not None:
                 # Preserve confirmed static-analysis evidence.
