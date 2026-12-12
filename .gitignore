@@ -11,3 +11,15 @@ __pycache__/
 *.db
 *.sqlite3
 .DS_Store
+
+# DEBUGNEX local backups and generated test artifacts
+*.backup
+*.pre-deployment-backup
+*.pre-production-backup
+*.vsix
+**/out/
+*-test.zip
+cross-file-test.zip
+DEBUGNEX-*-Report.pdf
+DEBUGNEX-Location-Test.pdf
+DEBUGNEX-auth-backup/

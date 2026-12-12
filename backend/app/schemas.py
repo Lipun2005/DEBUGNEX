@@ -31,11 +31,13 @@ class AnalysisResponse(BaseModel):
 class TestGenerationRequest(BaseModel):
     language: str = "python"
     error_type: str = "Unknown error"
+    original_code: str | None = None
     corrected_code: str | None = None
 
 class VerifyRequest(BaseModel):
     language: str = "python"
     error_type: str
+    original_code: str | None = None
     corrected_code: str | None = None
 
 
@@ -52,4 +54,14 @@ class ChatRequest(BaseModel):
     )
     analysis_context: dict | None = None
     conversation_id: int | None = None
+
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
 

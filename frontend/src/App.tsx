@@ -1,15 +1,20 @@
+import { apiUrl } from "./api";
 
 import { useEffect, useRef, useState } from "react";import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  Activity, ArrowRight, Bot, Bug, CheckCircle2, ChevronDown,
+  Activity, ArrowRight, Bot, Bug, CheckCircle2,
   ChevronRight, CircleHelp, Clock3, Code2, FileCode2, FileText,
   FolderOpen, Gauge, History, LayoutDashboard, Menu, MessageSquare,
     Plus, Search, Settings, ShieldCheck, Sparkles, Upload, Copy,
   X, Zap, Volume2, VolumeX, Mic
 } from "lucide-react";
 import "./App.css";
-
+import DashboardRobot from "./DashboardRobot";
+import prettier from "prettier/standalone";
+import babelParser from "prettier/plugins/babel";
+import typescriptParser from "prettier/plugins/typescript";
+import estreePlugin from "prettier/plugins/estree";
 const sampleError = `Traceback (most recent call last):
   File "app.py", line 18, in <module>
     result = calculate_total(items)
@@ -17,10 +22,58 @@ const sampleError = `Traceback (most recent call last):
     total += item["price"]
 TypeError: unsupported operand type(s) for +=: 'int' and 'str'`;
 
-function App() {
- const [activePage, setActivePage] = useState("Debug Workspace");
-const [code, setCode] = useState(sampleError);
+interface AppProps {
+  authToken: string;
+  currentUser: {
+    id: number;
+    name: string;
+    email: string;
+  };
+}
 
+async function formatCorrectedCode(
+    source: string | null | undefined,
+    language: string
+): Promise<string | null> {
+    if (!source?.trim()) return source ?? null;
+
+    const normalizedLanguage = language.toLowerCase();
+    const isTypeScript = ["typescript", "ts"].includes(normalizedLanguage);
+    const isJavaScript = ["javascript", "js"].includes(normalizedLanguage);
+
+    // Prettier's Babel parser is only used for JavaScript and TypeScript.
+    if (!isJavaScript && !isTypeScript) return source;
+
+    // Remove HTML-encoded spaces that can break JavaScript parsing.
+    const cleanSource = source
+        .replace(/&#x20;|&nbsp;/gi, " ")
+        .trim();
+
+    try {
+        return await prettier.format(cleanSource, {
+            parser: isTypeScript ? "typescript" : "babel",
+            plugins: [babelParser, typescriptParser, estreePlugin],
+            semi: true,
+            singleQuote: true,
+            tabWidth: 4,
+        });
+    } catch (error) {
+        console.warn("Code formatting skipped:", error);
+        return cleanSource;
+    }
+}
+
+function App({ authToken, currentUser }: AppProps) {
+  const authHeaders = {
+  Authorization: `Bearer ${authToken}`
+};
+const handleLogout = () => {
+  localStorage.removeItem("debugnex_token");
+  window.location.reload();
+};
+  const [activePage, setActivePage] = useState("Debug Workspace");
+const [code, setCode] = useState(sampleError);
+const [selectedLanguage, setSelectedLanguage] = useState("auto");
 const [analysis, setAnalysis] = useState<any>(null);
 const [isAnalyzing, setIsAnalyzing] = useState(false);
 const [analysisError, setAnalysisError] = useState("");
@@ -45,6 +98,15 @@ const [savedConversations, setSavedConversations] = useState<any[]>([]);
 const [chatInput, setChatInput] = useState("");
 const [chatLoading, setChatLoading] = useState(false);
 const [chatError, setChatError] = useState("");
+const robotStatus = analysisError || verificationError || chatError
+  ? "error"
+  : isAnalyzing
+    ? "scanning"
+    : isVerifying
+      ? "verifying"
+      : chatLoading
+        ? "thinking"
+        : "idle";
 const [isListening, setIsListening] = useState(false);
 const [speakingMessage, setSpeakingMessage] = useState<number | null>(null);
 
@@ -53,8 +115,7 @@ const recognitionRef = useRef<any>(null);
 
 
 const originalFixLine =
-  code.split(/\r?\n/).find((line) => line.includes("+="))?.trim()
-  ?? "Original source line unavailable";
+  code.trim() || "Original source unavailable";
 
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   useEffect(() => {
@@ -66,8 +127,11 @@ const originalFixLine =
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/history"
-      );
+  apiUrl("/api/history"),
+  {
+    headers: authHeaders
+  }
+);
 
       if (!response.ok) {
         throw new Error(`History loading failed: HTTP ${response.status}`);
@@ -105,8 +169,13 @@ const filteredHistoryItems = historyItems.filter((item) => {
 });
 
 useEffect(() => {
-  fetch("http://127.0.0.1:8000/api/conversations")
-    .then(response => response.json())
+  fetch(apiUrl("/api/conversations"), {
+    headers: authHeaders
+  })
+    .then(response => {
+      if (!response.ok) throw new Error("Unable to load conversations.");
+      return response.json();
+    })
     .then(data => setSavedConversations(data))
     .catch(error => console.error("Conversation loading failed:", error));
 }, []);
@@ -132,11 +201,12 @@ const sendChatMessage = async () => {
   setChatLoading(true);
 
   try {
-    const response = await fetch("http://127.0.0.1:8000/api/chat/stream", {
+    const response = await fetch(apiUrl("/api/chat/stream"), {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
-      },
+  "Content-Type": "application/json",
+  ...authHeaders
+},
       body: JSON.stringify({
         message,
         conversation: chatMessages.slice(-10),
@@ -244,7 +314,9 @@ const sendChatMessage = async () => {
   } finally {
   setChatLoading(false);
 
-  fetch("http://127.0.0.1:8000/api/conversations")
+  fetch(apiUrl("/api/conversations"), {
+  headers: authHeaders
+})
     .then(response => response.json())
     .then(data => setSavedConversations(data))
     .catch(error => console.error("Conversation refresh failed:", error));
@@ -254,8 +326,11 @@ const sendChatMessage = async () => {
 const openConversation = async (id: number) => {
   try {
     const response = await fetch(
-      `http://127.0.0.1:8000/api/conversations/${id}/messages`
-    );
+  apiUrl(`/api/conversations/${id}/messages`),
+  {
+    headers: authHeaders
+  }
+);
 
     if (!response.ok) throw new Error("Unable to open conversation.");
 
@@ -409,17 +484,18 @@ setIsVerifying(false);
 setVerificationError("");
 
   try {
-    const response = await fetch("http://127.0.0.1:8000/api/analyze", {
+    const response = await fetch(apiUrl("/api/analyze"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...authHeaders
       },
       body: JSON.stringify({
-        content: code,
-        language: "python",
-        project_name: "DEBUGNEX Demo",
-        input_type: "log",
-      }),
+  content: code,
+  language: selectedLanguage,
+  project_name: "DEBUGNEX Demo",
+  input_type: "log",
+}),
     });
 
     if (!response.ok) {
@@ -427,22 +503,34 @@ setVerificationError("");
     }
 
     const result = await response.json();
+
+result.corrected_code = await formatCorrectedCode(
+  result.corrected_code,
+  result.language || selectedLanguage
+);
+
+setVerification(null);
+setVerificationError("");
+setGeneratedTests(null);
+setTestGenerationError("");
 setAnalysis(result);
 
 // Generate regression tests for the detected error.
 try {
   const testResponse = await fetch(
-    "http://127.0.0.1:8000/api/tests/generate",
+    apiUrl("/api/tests/generate"),
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...authHeaders
       },
       body: JSON.stringify({
-        language: result.language,
-        error_type: result.error_type,
-        corrected_code: result.corrected_code ?? null,
-      }),
+  language: result.language,
+  error_type: result.error_type,
+  original_code: code,
+  corrected_code: result.corrected_code ?? null,
+}),
     }
   );
 
@@ -468,17 +556,19 @@ if (result.corrected_code) {
 
   try {
     const verifyResponse = await fetch(
-      "http://127.0.0.1:8000/api/verify",
+      apiUrl("/api/verify"),
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...authHeaders
         },
         body: JSON.stringify({
-          language: result.language,
-          error_type: result.error_type,
-          corrected_code: result.corrected_code,
-        }),
+  language: result.language,
+  error_type: result.error_type,
+  original_code: code,
+  corrected_code: result.corrected_code ?? null,
+}),
       }
     );
 
@@ -552,10 +642,22 @@ if (result.corrected_code) {
             <div><strong>Secure workspace</strong><span>Your code stays yours.</span></div>
           </div>
           <div className="profile">
-            <div className="avatar">D</div>
-            <div><strong>Developer</strong><span>Personal workspace</span></div>
-            <ChevronDown size={16} />
-          </div>
+  <div className="avatar">
+    {currentUser.name.charAt(0).toUpperCase()}
+  </div>
+  <div>
+    <strong>{currentUser.name}</strong>
+    <span>{currentUser.email}</span>
+  </div>
+  <button
+    type="button"
+    className="text-button"
+    onClick={handleLogout}
+    title="Sign out"
+  >
+    Sign out
+  </button>
+</div>
         </div>
       </aside>
 
@@ -610,7 +712,7 @@ if (result.corrected_code) {
       <div className="metric-card">
         <span>Average confidence</span>
         <strong>{averageConfidence}%</strong>
-        <small>Rule-based analyzer confidence</small>
+        <small>Combined analysis confidence</small>
       </div>
     </div>
 
@@ -802,10 +904,13 @@ if (result.corrected_code) {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/conversations/${conversation.id}`,
+        apiUrl(`/api/conversations/${conversation.id}`),
         {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+  "Content-Type": "application/json",
+  ...authHeaders
+},
           body: JSON.stringify({ title: newTitle.trim() })
         }
       );
@@ -833,8 +938,11 @@ if (result.corrected_code) {
 
           try {
             const response = await fetch(
-              `http://127.0.0.1:8000/api/conversations/${conversation.id}`,
-              { method: "DELETE" }
+              apiUrl(`/api/conversations/${conversation.id}`),
+              {
+  method: "DELETE",
+  headers: authHeaders
+}
             );
 
             if (!response.ok) throw new Error("Deletion failed.");
@@ -1034,6 +1142,30 @@ if (result.corrected_code) {
                 <div className="panel-title"><FileCode2 size={18} /><strong>Input terminal</strong></div>
                 <span className="panel-meta">PYTHON / LOGS</span>
               </div>
+              <div className="language-toolbar">
+  <label htmlFor="language-select">Programming language</label>
+  <select
+    id="language-select"
+    value={selectedLanguage}
+    onChange={e => setSelectedLanguage(e.target.value)}
+  >
+    <option value="auto">Auto Detect</option>
+    <option value="python">Python</option>
+    <option value="javascript">JavaScript</option>
+    <option value="typescript">TypeScript</option>
+    <option value="java">Java</option>
+    <option value="c">C</option>
+    <option value="cpp">C++</option>
+    <option value="csharp">C#</option>
+    <option value="php">PHP</option>
+    <option value="go">Go</option>
+    <option value="rust">Rust</option>
+    <option value="ruby">Ruby</option>
+    <option value="kotlin">Kotlin</option>
+    <option value="swift">Swift</option>
+    <option value="sql">SQL</option>
+  </select>
+</div>
               <div className="input-toolbar">
                 <span className="file-tab"><FileCode2 size={14} /> error.log</span>
                 <span className="line-count">{code.split("\n").length} lines</span>
@@ -1089,17 +1221,41 @@ if (result.corrected_code) {
     <div className="report-download">
   <button
     className="text-button"
-    onClick={() => {
-      if (!analysis?.id) {
-        window.alert("Analysis ID is missing. Please analyze again.");
-        return;
-      }
+    onClick={async () => {
+  if (!analysis?.id) {
+    window.alert("Analysis ID is missing. Please analyze again.");
+    return;
+  }
 
-      window.open(
-        `http://127.0.0.1:8000/api/analyses/${analysis.id}/report`,
-        "_blank"
-      );
-    }}
+  try {
+    const response = await fetch(
+      apiUrl(`/api/analyses/${analysis.id}/report`),
+      {
+        headers: authHeaders
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("PDF download failed.");
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `DEBUGNEX-Report-${analysis.id}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    window.alert(
+      error instanceof Error ? error.message : "Unable to download report."
+    );
+  }
+}}
   >
     <FileText size={16} />
     Download PDF Report
@@ -1142,14 +1298,15 @@ if (result.corrected_code) {
           <strong>Location Confidence:</strong>{" "}
           {analysis.location_confidence ?? 0}%
         </p>
-
-        {analysis.source_context && (
-          <pre className="code-input">
-            {analysis.source_context}
-          </pre>
-        )}
       </div>
-
+      {analysis.source_context && (
+  <div className="diagnostic-source">
+    <strong>Source context</strong>
+    <pre className="code-block">
+      {analysis.source_context}
+    </pre>
+  </div>
+)}
       <div>
         <span>05</span>
         <strong>Analysis details</strong>
@@ -1158,7 +1315,8 @@ if (result.corrected_code) {
         Error: {analysis.error_type} <br />
         Language: {analysis.language} <br />
         Severity: {analysis.severity} <br />
-        Confidence: {analysis.confidence}%
+        Confidence: {analysis.confidence ?? 0}% <br />
+Rule-based confidence: {analysis.static_confidence ?? analysis.confidence ?? 0}%
       </p>
 
       
@@ -1170,9 +1328,16 @@ if (result.corrected_code) {
     </div>
 
     <div className="fix-code-block">
-      <pre className="code-input">
-        {analysis.corrected_code}
-      </pre>
+      <pre
+  className="code-block"
+  style={{
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    tabSize: 4,
+  }}
+>
+  {analysis.corrected_code}
+</pre>
 
       <button
         className="text-button"
@@ -1200,12 +1365,18 @@ if (result.corrected_code) {
     <div className="diff-grid">
       <div className="diff-column diff-before">
         <span>BEFORE · ORIGINAL</span>
-        <pre>{originalFixLine}</pre>
+        <pre
+  className="code-block"
+  style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+>{originalFixLine}</pre>
       </div>
 
       <div className="diff-column diff-after">
         <span>AFTER · PROPOSED FIX</span>
-        <pre>{analysis.corrected_code}</pre>
+        <pre
+  className="code-block"
+  style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+>{analysis.corrected_code}</pre>
       </div>
     </div>
   </>
@@ -1215,7 +1386,7 @@ if (result.corrected_code) {
       {analysis.prevention_tips?.length > 0 && (
         <>
           <div>
-  <span>{analysis.corrected_code ? "07" : "05"}</span>
+  <span>08</span>
   <strong>Prevention tips</strong>
 </div>
           <ul>
@@ -1228,7 +1399,7 @@ if (result.corrected_code) {
       
 {/* Generated regression tests */}
 <div>
-  <span>08</span>
+  <span>09</span>
   <strong>Generated regression tests</strong>
 </div>
 
@@ -1297,7 +1468,7 @@ if (result.corrected_code) {
 
 {/* Fix verification results */}
 <div>
-  <span>09</span>
+  <span>10</span>
   <strong>Fix verification</strong>
 </div>
 
@@ -1398,6 +1569,13 @@ if (result.corrected_code) {
 )}
         </div>
       </main>
+
+      {activePage !== "AI Assistant" && (
+  <DashboardRobot
+    status={robotStatus}
+    onClick={() => setActivePage("AI Assistant")}
+  />
+)}
     </div>
   );
 }

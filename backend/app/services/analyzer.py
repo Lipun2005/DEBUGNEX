@@ -1,61 +1,227 @@
 
 import re
 
+
 def extract_diagnostic_location(content):
+    # 1. Python traceback location
     matches = list(re.finditer(
         r'File ["\']([^"\']+)["\'], line (\d+)',
         content
     ))
 
-    if not matches:
+    if matches:
+        match = matches[-1]
+        file_path = match.group(1)
+        error_line = int(match.group(2))
+
+        lines = content.splitlines()
+        header_line_index = content.count("\n", 0, match.start())
+
+        source_context = None
+
+        for following_line in lines[header_line_index + 1:]:
+            if following_line.strip():
+                source_context = following_line.strip()
+                break
+
         return {
-            "error_line": None,
-            "file_path": None,
-            "source_context": None,
-            "location_confidence": 0
+            "error_line": error_line,
+            "file_path": file_path,
+            "source_context": source_context,
+            "location_confidence": 95 if source_context else 75
         }
 
-    # Select the final (innermost) traceback frame.
-    match = matches[-1]
+    # 2. JavaScript/TypeScript runtime stack location
+    js_stack_match = re.search(
+        r'(?m)^\s*at\s+(?:.+?\s+\()?(.*?\.(?:js|jsx|ts|tsx|mjs|cjs)):(\d+):\d+\)?\s*$',
+        content
+    )
 
-    file_path = match.group(1)
-    error_line = int(match.group(2))
+    if js_stack_match:
+        return {
+            "error_line": int(js_stack_match.group(2)),
+            "file_path": js_stack_match.group(1),
+            "source_context": None,
+            "location_confidence": 95
+        }
 
-    lines = content.splitlines()
-    header_line_index = content.count("\n", 0, match.start())
+    # 3. JavaScript/TypeScript explicit ReferenceError
+    error_match = re.search(
+        r"ReferenceError:\s*([A-Za-z_$][\w$]*)\s+is not defined",
+        content
+    )
 
-    source_context = None
+    if error_match:
+        variable_name = error_match.group(1)
 
-    for following_line in lines[header_line_index + 1:]:
-        if following_line.strip():
-            source_context = following_line.strip()
-            break
+        for index, line in enumerate(content.splitlines()):
+            if "ReferenceError:" in line:
+                continue
 
-    confidence = 95 if source_context else 75
+            if re.search(rf"\b{re.escape(variable_name)}\b", line):
+                return {
+                    "error_line": index + 1,
+                    "file_path": "Provided code",
+                    "source_context": line.strip(),
+                    "location_confidence": 85
+                }
 
+    # 4. JavaScript/TypeScript source-only ReferenceError detection
+    try:
+        from tree_sitter import Language, Parser
+        import tree_sitter_javascript
+        import tree_sitter_typescript
+
+        normalized_language = detect_language(content)
+
+        if normalized_language in ("javascript", "typescript"):
+            language_module = (
+                tree_sitter_typescript.language_typescript()
+                if normalized_language == "typescript"
+                else tree_sitter_javascript.language()
+            )
+
+            parser = Parser(Language(language_module))
+            tree = parser.parse(content.encode("utf-8"))
+
+            if not tree.root_node.has_error:
+                declarations = set()
+                identifiers = []
+
+                def walk(node):
+                    yield node
+                    for child in node.children:
+                        yield from walk(child)
+
+                for node in walk(tree.root_node):
+                    if node.type in {
+                        "variable_declarator",
+                        "function_declaration",
+                        "class_declaration",
+                    }:
+                        name_node = node.child_by_field_name("name")
+
+                        if name_node:
+                            declarations.add(
+                                name_node.text.decode("utf-8")
+                            )
+
+                    elif node.type == "identifier":
+                        identifiers.append(node)
+
+                for node in identifiers:
+                    name = node.text.decode("utf-8")
+
+                    if name in declarations:
+                        continue
+
+                    parent = node.parent
+
+                    # Ignore property names and declaration positions.
+                    if parent and parent.type in {
+                        "member_expression",
+                        "property_identifier",
+                        "variable_declarator",
+                        "function_declaration",
+                        "class_declaration",
+                    }:
+                        continue
+
+                    if name in {
+                        "console", "log", "window", "document",
+                        "Math", "JSON", "Array", "Object",
+                        "String", "Number", "Boolean", "Promise",
+                        "Error", "undefined", "NaN", "Infinity"
+                    }:
+                        continue
+
+                    row = node.start_point.row
+                    lines = content.splitlines()
+
+                    return {
+                        "error_line": row + 1,
+                        "file_path": "Provided code",
+                        "source_context": lines[row].strip(),
+                        "location_confidence": 80
+                    }
+
+    except Exception:
+        pass
+
+    # 5. Safe fallback
     return {
-        "error_line": error_line,
-        "file_path": file_path,
-        "source_context": source_context,
-        "location_confidence": confidence
+        "error_line": None,
+        "file_path": None,
+        "source_context": None,
+        "location_confidence": 0
     }
 
-
 def detect_language(content, requested="auto"):
-    if requested.lower() != "auto":
+    if requested and requested.lower() != "auto":
         return requested.lower()
 
+    # Error traceback detection
     if re.search(r"Traceback \(most recent call last\)", content):
         return "python"
 
-    if re.search(
-        r"(TypeError|ReferenceError|SyntaxError|at .+\.js:)",
-        content
-    ):
+    if re.search(r"\.js:\d+|ReferenceError|Cannot read properties", content):
         return "javascript"
 
-    if re.search(r"\b(def |import |print\(|self\.)", content):
+    # C#
+    if re.search(r"\busing\s+System\b", content):
+        return "csharp"
+
+    # Kotlin
+    if re.search(r"\bfun\s+main\s*\(", content) or re.search(r"\bval\s+\w+\s*=", content):
+        return "kotlin"
+
+    # Swift
+    if re.search(r"\bimport\s+(Foundation|UIKit)\b", content):
+        return "swift"
+
+    # PHP
+    if "<?php" in content:
+        return "php"
+
+    # SQL
+    if re.search(r"\b(SELECT|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM|CREATE TABLE)\b", content, re.I):
+        return "sql"
+
+    # Rust
+    if re.search(r"\bfn\s+main\s*\(", content) or "println!(" in content:
+        return "rust"
+
+    # Go
+    if re.search(r"\bpackage\s+main\b", content) and re.search(r"\bfunc\s+main\s*\(", content):
+        return "go"
+
+    # C++
+    if "#include <iostream>" in content or "std::cout" in content or "std::cin" in content:
+        return "cpp"
+
+    # Java
+    if re.search(r"\bpublic\s+class\s+\w+", content) and "static void main" in content:
+        return "java"
+
+    # TypeScript
+    if re.search(r"\binterface\s+\w+", content) or re.search(r":\s*(string|number|boolean)\b", content):
+        return "typescript"
+
+    # JavaScript
+    if re.search(r"\b(const|let|var)\s+\w+\s*=", content) or "console.log(" in content:
+        return "javascript"
+
+    # C
+    if "#include <stdio.h>" in content or "printf(" in content:
+        return "c"
+
+    # Python
+    if re.search(r"\bdef\s+\w+\s*\(", content) or re.search(r"\bprint\s*\(", content):
         return "python"
+
+    # Ruby
+    if re.search(r"^\s*puts\s+", content, re.M):
+        return "ruby"
 
     return "unknown"
 

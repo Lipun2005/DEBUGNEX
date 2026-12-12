@@ -1,3 +1,4 @@
+﻿import os
 import json
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -15,10 +16,16 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, Response
-from app.schemas import AnalyzeRequest, VerifyRequest, ChatRequest
+from app.schemas import (
+    AnalyzeRequest,
+    VerifyRequest,
+    ChatRequest,
+    RegisterRequest,
+    LoginRequest,
+)
 from app.database import (
     initialize_database,
     save_analysis,
@@ -30,6 +37,18 @@ from app.database import (
     delete_conversation,
     rename_conversation,
     get_analysis_by_id,
+    IntegrityError,
+)
+from app.database import (
+    create_user,
+    get_user_by_email,
+    get_user_by_id,
+)
+from app.services.auth_service import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_current_user,
 )
 from app.services.analyzer import analyze_content
 from app.services.project_analyzer import (
@@ -52,17 +71,87 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
+        origin.strip()
+        for origin in os.getenv(
+            "DEBUGNEX_CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173"
+        ).split(",")
+        if origin.strip()
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "PUT"],
-    allow_headers=["Content-Type"]
+    allow_headers=["Content-Type", "Authorization"]
 )
 @app.on_event("startup")
 def startup():
     initialize_database()
 
+
+@app.post("/api/auth/register")
+def register(request: RegisterRequest):
+    import re
+
+    email = request.email.strip().lower()
+
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+
+    if len(request.name.strip()) < 2:
+        raise HTTPException(status_code=400, detail="Enter your name.")
+
+    try:
+        password_hash = hash_password(request.password)
+        user_id = create_user(
+            request.name.strip(),
+            email,
+            password_hash
+        )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists."
+        )
+
+    user = get_user_by_id(user_id)
+    token = create_access_token(user_id, email)
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user
+    }
+
+
+@app.post("/api/auth/login")
+def login(request: LoginRequest):
+    email = request.email.strip().lower()
+    user = get_user_by_email(email)
+
+    if not user or not verify_password(
+        request.password,
+        user["password_hash"]
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password."
+        )
+
+    token = create_access_token(user["id"], user["email"])
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"]
+        }
+    }
+
+
+@app.get("/api/auth/me")
+def get_my_account(current_user: dict = Depends(get_current_user)):
+    return current_user
 
 @app.get("/")
 def root():
@@ -84,18 +173,25 @@ def health():
 
 
 @app.post("/api/analyze")
-async def analyze(request: AnalyzeRequest):
+async def analyze(
+    request: AnalyzeRequest,
+    current_user: dict = Depends(get_current_user)
+):
     try:
         # Step 1: Run the existing rule-based analyzer.
         result = analyze_content(
             request.content,
             request.language
         )
-        # Step 2: Ask Gemini to improve the diagnosis.
+
+        # Step 2: Use the actual detected language for Gemini.
+        detected_language = result.get("language") or request.language
+
+        # Step 3: Ask Gemini to improve the diagnosis.
         ai_result = await analyze_with_gemini(
             request.content,
             result,
-            request.language
+            detected_language
         )
         # Step 3: Merge Gemini diagnosis without losing
         # source locations extracted from actual tracebacks.
@@ -107,7 +203,7 @@ async def analyze(request: AnalyzeRequest):
                 "location_confidence": result.get("location_confidence", 0)
             }
 
-            ai_result["confidence"] = result["confidence"]
+            ai_result["static_confidence"] = result.get("confidence", 0)
 
             result = {
                 **result,
@@ -123,7 +219,8 @@ async def analyze(request: AnalyzeRequest):
         analysis_id = save_analysis(
             request.project_name,
             result,
-            request.content
+            request.content,
+            current_user["id"]
         )
         return {
             "id": analysis_id,
@@ -140,7 +237,10 @@ async def analyze(request: AnalyzeRequest):
 
 
 @app.post("/api/analyze-project")
-async def analyze_project(file: UploadFile = File(...)):
+async def analyze_project(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
     if not file.filename or not file.filename.lower().endswith(".zip"):
         raise HTTPException(
             status_code=400,
@@ -269,19 +369,23 @@ async def analyze_project(file: UploadFile = File(...)):
 
 
 @app.get("/api/history")
-def history():
+def history(current_user: dict = Depends(get_current_user)):
     return {
-        "items": get_history()
+        "items": get_history(current_user["id"])
     }
 
 
 @app.post("/api/tests/generate")
-def generate_analysis_tests(request: TestGenerationRequest):
+def generate_analysis_tests(
+    request: TestGenerationRequest,
+    current_user: dict = Depends(get_current_user)
+):
     try:
         return generate_tests(
             error_type=request.error_type,
             language=request.language,
-            corrected_code=request.corrected_code
+            corrected_code=request.corrected_code,
+            original_code=request.original_code
         )
     except Exception as error:
         raise HTTPException(
@@ -290,11 +394,15 @@ def generate_analysis_tests(request: TestGenerationRequest):
         ) from error
 
 @app.post("/api/verify")
-def verify(request: VerifyRequest):
+def verify(
+    request: VerifyRequest,
+    current_user: dict = Depends(get_current_user)
+):
     try:
         return verify_fix(
             error_type=request.error_type,
             language=request.language,
+            original_code=request.original_code,
             corrected_code=request.corrected_code
         )
     except Exception as error:
@@ -304,7 +412,10 @@ def verify(request: VerifyRequest):
         ) from error
 
 @app.post("/api/chat")
-async def debugging_chat(request: ChatRequest):
+async def debugging_chat(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
     try:
         return await chat_with_gemini(request)
 
@@ -318,35 +429,44 @@ async def debugging_chat(request: ChatRequest):
         ) from error
 
 
-@app.post("/api/chat/stream")
-async def debugging_chat_stream(request: ChatRequest):
 
+@app.post("/api/chat/stream")
+async def debugging_chat_stream(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["id"]
     conversation_id = request.conversation_id
 
     if conversation_id is None:
         conversation_id = create_conversation(
+            user_id,
             title=request.message[:60]
         )
     else:
         existing_ids = {
-            item["id"] for item in get_conversations()
+            item["id"] for item in get_conversations(user_id)
         }
         if conversation_id not in existing_ids:
             raise HTTPException(
                 status_code=404,
                 detail="Conversation not found."
             )
+
     save_chat_message(
         conversation_id,
         "user",
-        request.message
+        request.message,
+        user_id
     )
+
     async def generate():
         yield (
             "data: " +
             json.dumps({"conversation_id": conversation_id}) +
             "\n\n"
         )
+
         assistant_response = ""
         buffer = ""
 
@@ -378,8 +498,10 @@ async def debugging_chat_stream(request: ChatRequest):
             save_chat_message(
                 conversation_id,
                 "assistant",
-                assistant_response
+                assistant_response,
+                user_id
             )
+
     return StreamingResponse(
         generate(),
         media_type="text/event-stream",
@@ -389,21 +511,31 @@ async def debugging_chat_stream(request: ChatRequest):
             "X-Accel-Buffering": "no"
         }
     )
+
+
 @app.get("/api/conversations")
-async def list_conversations():
-    return get_conversations()
+async def list_conversations(
+    current_user: dict = Depends(get_current_user)
+):
+    return get_conversations(current_user["id"])
 
 
 @app.post("/api/conversations")
-async def new_conversation():
-    conversation_id = create_conversation()
+async def new_conversation(
+    current_user: dict = Depends(get_current_user)
+):
+    conversation_id = create_conversation(current_user["id"])
     return {"id": conversation_id, "title": "New conversation"}
 
 
 @app.get("/api/conversations/{conversation_id}/messages")
-async def conversation_messages(conversation_id: int):
+async def conversation_messages(
+    conversation_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["id"]
     existing_ids = {
-        item["id"] for item in get_conversations()
+        item["id"] for item in get_conversations(user_id)
     }
 
     if conversation_id not in existing_ids:
@@ -411,21 +543,34 @@ async def conversation_messages(conversation_id: int):
             status_code=404,
             detail="Conversation not found."
         )
-    return get_chat_messages(conversation_id)
+
+    return get_chat_messages(conversation_id, user_id)
+
+
 @app.delete("/api/conversations/{conversation_id}")
-async def remove_conversation(conversation_id: int):
-    deleted = delete_conversation(conversation_id)
+async def remove_conversation(
+    conversation_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    deleted = delete_conversation(
+        conversation_id,
+        current_user["id"]
+    )
 
     if not deleted:
         raise HTTPException(
             status_code=404,
             detail="Conversation not found."
         )
+
     return {"message": "Conversation deleted successfully."}
+
+
 @app.put("/api/conversations/{conversation_id}")
 async def update_conversation_title(
     conversation_id: int,
-    request: dict
+    request: dict,
+    current_user: dict = Depends(get_current_user)
 ):
     new_title = request.get("title", "").strip()
 
@@ -434,19 +579,30 @@ async def update_conversation_title(
             status_code=400,
             detail="Title must contain between 1 and 100 characters."
         )
+
     renamed = rename_conversation(
         conversation_id,
-        new_title
+        new_title,
+        current_user["id"]
     )
+
     if not renamed:
         raise HTTPException(
             status_code=404,
             detail="Conversation not found."
         )
+
     return {"message": "Conversation renamed successfully."}
+
 @app.get("/api/analyses/{analysis_id}/report")
-async def download_analysis_report(analysis_id: int):
-    analysis = get_analysis_by_id(analysis_id)
+async def download_analysis_report(
+    analysis_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    analysis = get_analysis_by_id(
+        analysis_id,
+        current_user["id"]
+    )
 
     if not analysis:
         raise HTTPException(
