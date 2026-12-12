@@ -1124,3 +1124,255 @@ h1 { font: 600 clamp(25px,3vw,36px) 'Space Grotesk'; letter-spacing: -1.2px; mar
   background: rgba(214, 106, 58, 0.22);
   border-color: #D66A3A;
 }
+/* Project Analyzer */
+.project-upload-panel,
+.project-findings-panel,
+.project-files-panel {
+  margin-bottom: 22px;
+}
+
+.project-upload-content {
+  padding: 34px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.project-upload-icon {
+  width: 76px;
+  height: 76px;
+  border: 1px solid #DED6C5;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #B96B43;
+  background: #F2EDE1;
+  margin-bottom: 18px;
+}
+
+.project-upload-content h2 {
+  color: #34392F;
+  font-size: 20px;
+  margin: 0 0 9px;
+}
+
+.project-upload-content > p {
+  color: #858477;
+  font-size: 12px;
+  line-height: 1.7;
+  max-width: 470px;
+  margin: 0 0 20px;
+}
+
+.project-file-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px dashed #BDAE96;
+  background: #F8F5EC;
+  color: #575B4F;
+  border-radius: 6px;
+  padding: 13px 20px;
+  cursor: pointer;
+  font-size: 12px;
+  max-width: 100%;
+}
+
+.project-file-picker input {
+  display: none;
+}
+
+.project-file-picker:hover {
+  border-color: #D66A3A;
+}
+
+.project-file-picker span {
+  overflow-wrap: anywhere;
+}
+
+.project-file-size {
+  margin: 10px 0 0 !important;
+  font-size: 10px !important;
+}
+
+.project-analyze-button {
+  max-width: 330px;
+  margin-top: 20px;
+}
+
+.project-analyze-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.project-error {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #A34332;
+  background: #F8EAE5;
+  border: 1px solid #E8C8BC;
+  border-radius: 5px;
+  padding: 12px;
+  margin-top: 18px;
+  font-size: 11px;
+  max-width: 500px;
+}
+
+.project-progress {
+  width: min(100%, 400px);
+  margin-top: 22px;
+  color: #77796B;
+  font-size: 10px;
+}
+
+.project-progress-track {
+  height: 4px;
+  background: #E6E0D3;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+
+.project-progress-track div {
+  width: 40%;
+  height: 100%;
+  background: #D66A3A;
+  animation: project-progress 1.3s ease-in-out infinite alternate;
+}
+
+.project-spinner {
+  animation: project-spin 1.2s linear infinite;
+}
+
+@keyframes project-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes project-progress {
+  from { transform: translateX(-20%); }
+  to { transform: translateX(170%); }
+}
+
+.project-results-heading {
+  margin-top: 30px;
+}
+
+.project-findings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-finding {
+  padding: 19px 20px;
+  border-bottom: 1px solid #E9E4D9;
+}
+
+.project-finding:last-child {
+  border-bottom: 0;
+}
+
+.project-finding-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #34392F;
+  font-size: 13px;
+}
+
+.project-finding-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #A16B4C;
+  font: 10px 'DM Mono', monospace;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.project-finding > p {
+  color: #77796D;
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 12px 0 0;
+}
+
+.project-suggested-fix {
+  background: #F2F0E7;
+  border-left: 3px solid #B96B43;
+  padding: 12px 14px;
+  margin-top: 13px;
+}
+
+.project-suggested-fix strong {
+  color: #656B57;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+
+.project-suggested-fix p {
+  color: #53574D;
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 6px 0 0;
+}
+
+.project-finding-explanation {
+  color: #858477;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.project-file-list {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.project-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-bottom: 1px solid #EAE5DA;
+  color: #77796D;
+  font: 10px 'DM Mono', monospace;
+  overflow-wrap: anywhere;
+}
+
+.project-file-row svg {
+  flex: 0 0 auto;
+  color: #B96B43;
+}
+
+.project-analysis-disclaimer {
+  color: #858477;
+  font-size: 10px;
+  line-height: 1.7;
+  margin: 10px 0 25px;
+}
+
+@media (max-width: 600px) {
+  .project-upload-content {
+    padding: 25px 12px;
+  }
+
+  .project-finding {
+    padding: 15px 12px;
+  }
+
+  .project-finding-heading {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-spinner,
+  .project-progress-track div {
+    animation: none;
+  }
+}

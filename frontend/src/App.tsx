@@ -1,4 +1,4 @@
-import { apiUrl } from "./api";
+﻿import { apiUrl } from "./api";
 
 import { useEffect, useRef, useState } from "react";import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -89,7 +89,10 @@ const [historyFilter, setHistoryFilter] = useState("all");
 const [verification, setVerification] = useState<any>(null);
 const [isVerifying, setIsVerifying] = useState(false);
 const [verificationError, setVerificationError] = useState("");
-
+const [projectFile, setProjectFile] = useState<File | null>(null);
+const [projectResult, setProjectResult] = useState<any>(null);
+const [projectLoading, setProjectLoading] = useState(false);
+const [projectError, setProjectError] = useState("");
 const [chatMessages, setChatMessages] = useState<
   { role: "user" | "assistant"; content: string }[]
 >([]);
@@ -119,7 +122,7 @@ const originalFixLine =
 
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   useEffect(() => {
-  if (activePage !== "History" && activePage !== "Dashboard") return;
+  if (!["History", "Dashboard", "Debug Workspace", "Analytics", "Reports"].includes(activePage)) return;
 
   const loadHistory = async () => {
     setHistoryLoading(true);
@@ -603,6 +606,65 @@ if (result.corrected_code) {
     setIsAnalyzing(false);
   }
 };
+const handleProjectAnalyze = async () => {
+  if (!projectFile) {
+    setProjectError("Please select a ZIP project archive.");
+    return;
+  }
+
+  if (!projectFile.name.toLowerCase().endsWith(".zip")) {
+    setProjectError("Only ZIP project archives are supported.");
+    return;
+  }
+
+  if (projectFile.size > 10 * 1024 * 1024) {
+    setProjectError("The ZIP file exceeds the 10 MB upload limit.");
+    return;
+  }
+
+  setProjectLoading(true);
+  setProjectError("");
+  setProjectResult(null);
+
+  try {
+    const formData = new FormData();
+    formData.append("file", projectFile);
+
+    const response = await fetch(apiUrl("/api/analyze-project"), {
+      method: "POST",
+      headers: authHeaders,
+      body: formData,
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        result.detail || `Project analysis failed: HTTP ${response.status}`
+      );
+    }
+
+    setProjectResult(result);
+
+    // Refresh saved analysis history after the project scan.
+    const historyResponse = await fetch(apiUrl("/api/history"), {
+      headers: authHeaders,
+    });
+
+    if (historyResponse.ok) {
+      const history = await historyResponse.json();
+      setHistoryItems(history.items ?? []);
+    }
+  } catch (error) {
+    setProjectError(
+      error instanceof Error
+        ? error.message
+        : "Unable to analyze this project."
+    );
+  } finally {
+    setProjectLoading(false);
+  }
+};
 
   return (
     <div className="app-shell">
@@ -840,6 +902,231 @@ if (result.corrected_code) {
       )}
     </section>
   
+  </div>
+) : activePage === "Project Analyzer" ? (
+  <div className="project-analyzer-page">
+    <div className="welcome-row">
+      <div>
+        <div className="eyebrow">
+          <span className="eyebrow-line" />
+          MULTI-FILE INTELLIGENCE
+        </div>
+        <h1>Project Analyzer.</h1>
+        <p className="page-subtitle">
+          Inspect your codebase, discover issues and understand file dependencies.
+        </p>
+      </div>
+      <div className="date-label">
+        <FolderOpen size={16} /> STATIC PROJECT ANALYSIS
+      </div>
+    </div>
+
+    <section className="panel project-upload-panel">
+      <div className="panel-heading">
+        <div className="panel-title">
+          <Upload size={18} />
+          <strong>Upload your project</strong>
+        </div>
+        <span className="panel-meta">ZIP · MAX 10 MB</span>
+      </div>
+
+      <div className="project-upload-content">
+        <div className="project-upload-icon">
+          <FolderOpen size={34} />
+        </div>
+
+        <h2>Bring your entire codebase.</h2>
+        <p>
+          Select a ZIP archive containing your source files.
+          DEBUGNEX will inspect supported Python, JavaScript and TypeScript files.
+        </p>
+
+        <label className="project-file-picker">
+          <Upload size={17} />
+          <span>{projectFile ? projectFile.name : "Choose ZIP archive"}</span>
+          <input
+            type="file"
+            accept=".zip,application/zip"
+            onChange={(event) => {
+              setProjectFile(event.target.files?.[0] ?? null);
+              setProjectResult(null);
+              setProjectError("");
+            }}
+          />
+        </label>
+
+        {projectFile && (
+          <p className="project-file-size">
+            {(projectFile.size / (1024 * 1024)).toFixed(2)} MB selected
+          </p>
+        )}
+
+        <button
+          className="analyze-button project-analyze-button"
+          onClick={() => void handleProjectAnalyze()}
+          disabled={projectLoading || !projectFile}
+        >
+          {projectLoading ? (
+            <>
+              <Activity size={17} className="project-spinner" />
+              Analyzing project...
+            </>
+          ) : (
+            <>
+              <Bug size={17} />
+              Analyze entire project
+              <ArrowRight size={17} />
+            </>
+          )}
+        </button>
+
+        {projectError && (
+          <div className="project-error">
+            <X size={17} />
+            {projectError}
+          </div>
+        )}
+
+        {projectLoading && (
+          <div className="project-progress">
+            <div className="project-progress-track">
+              <div />
+            </div>
+            <span>Inspecting files and analyzing supported source code...</span>
+          </div>
+        )}
+      </div>
+    </section>
+
+    {projectResult && (
+      <>
+        <div className="workspace-heading project-results-heading">
+          <div>
+            <h2>Analysis results</h2>
+            <p>{projectResult.project_name}</p>
+          </div>
+          <span className="live-tag">STATIC ANALYSIS</span>
+        </div>
+
+        <div className="metric-grid">
+          <div className="metric-card">
+            <div className="metric-top">
+              <span>FILES INSPECTED</span>
+              <FileCode2 size={17} />
+            </div>
+            <strong>{projectResult.project_file_count ?? 0}</strong>
+            <small>Supported project files</small>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-top">
+              <span>FINDINGS</span>
+              <Bug size={17} />
+            </div>
+            <strong>{projectResult.findings_count ?? 0}</strong>
+            <small>Detected issues</small>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-top">
+              <span>DEPENDENCIES</span>
+              <FolderOpen size={17} />
+            </div>
+            <strong>{projectResult.dependency_count ?? 0}</strong>
+            <small>Resolved file relationships</small>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-top">
+              <span>FILES CONNECTED</span>
+              <Activity size={17} />
+            </div>
+            <strong>{projectResult.files_with_dependencies ?? 0}</strong>
+            <small>Files with dependencies</small>
+          </div>
+        </div>
+
+        <section className="panel project-findings-panel">
+          <div className="panel-heading">
+            <div className="panel-title">
+              <Bug size={18} />
+              <strong>Detected findings</strong>
+            </div>
+            <span className="panel-meta">
+              {projectResult.findings_count ?? 0} RESULTS
+            </span>
+          </div>
+
+          {projectResult.findings?.length ? (
+            <div className="project-findings-list">
+              {projectResult.findings.map((finding: any, index: number) => (
+                <article className="project-finding" key={`${finding.file_path}-${index}`}>
+                  <div className="project-finding-heading">
+                    <strong>{finding.error_type || "Detected issue"}</strong>
+                    <span className={`severity-tag ${(finding.severity || "medium").toLowerCase()}`}>
+                      {finding.severity || "Unspecified"}
+                    </span>
+                  </div>
+
+                  <div className="project-finding-file">
+                    <FileCode2 size={14} />
+                    {finding.file_path || "Unknown file"}
+                    {finding.error_line ? ` · Line ${finding.error_line}` : ""}
+                  </div>
+
+                  <p>{finding.root_cause || "No root-cause explanation available."}</p>
+
+                  {finding.suggested_fix && (
+                    <div className="project-suggested-fix">
+                      <strong>Suggested fix</strong>
+                      <p>{finding.suggested_fix}</p>
+                    </div>
+                  )}
+
+                  {finding.explanation && (
+                    <p className="project-finding-explanation">
+                      {finding.explanation}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="activity-empty">
+              <CheckCircle2 size={22} />
+              <span>No findings were detected in the supported files.</span>
+            </div>
+          )}
+        </section>
+
+        <section className="panel project-files-panel">
+          <div className="panel-heading">
+            <div className="panel-title">
+              <FileText size={18} />
+              <strong>Analyzed files</strong>
+            </div>
+            <span className="panel-meta">
+              {projectResult.analyzed_files?.length ?? 0} FILES
+            </span>
+          </div>
+
+          <div className="project-file-list">
+            {(projectResult.analyzed_files ?? []).map((path: string) => (
+              <div className="project-file-row" key={path}>
+                <FileCode2 size={15} />
+                <span>{path}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <p className="project-analysis-disclaimer">
+          Analysis mode: {projectResult.analysis_mode || "Static analysis"}.
+          Uploaded code was not executed. Findings are automated diagnostics
+          and should be reviewed before applying changes.
+        </p>
+      </>
+    )}
   </div>
 ) : activePage === "AI Assistant" ? (
   <div className="chat-page">
@@ -1125,11 +1412,42 @@ if (result.corrected_code) {
           </div>
 
           <div className="metric-grid">
-            <div className="metric-card"><div className="metric-top"><span>ANALYSES</span><Activity size={17} /></div><strong>—</strong><small>Awaiting first analysis</small></div>
-            <div className="metric-card"><div className="metric-top"><span>ISSUES DETECTED</span><Bug size={17} /></div><strong>—</strong><small>Across your projects</small></div>
-            <div className="metric-card"><div className="metric-top"><span>FIXES VERIFIED</span><CheckCircle2 size={17} /></div><strong>—</strong><small>Verified test results</small></div>
-            <div className="metric-card"><div className="metric-top"><span>AI ENGINE</span><Zap size={17} /></div><strong className="engine-status">STANDBY</strong><small>Ready for connection</small></div>
-          </div>
+  <div className="metric-card">
+    <div className="metric-top">
+      <span>ANALYSES</span>
+      <Activity size={17} />
+    </div>
+    <strong>{totalAnalyses}</strong>
+    <small>Saved debugging sessions</small>
+  </div>
+
+  <div className="metric-card">
+    <div className="metric-top">
+      <span>TYPEERRORS</span>
+      <Bug size={17} />
+    </div>
+    <strong>{typeErrorCount}</strong>
+    <small>Identified TypeErrors</small>
+  </div>
+
+  <div className="metric-card">
+    <div className="metric-top">
+      <span>UNKNOWN ERRORS</span>
+      <CircleHelp size={17} />
+    </div>
+    <strong>{unknownErrorCount}</strong>
+    <small>Require further investigation</small>
+  </div>
+
+  <div className="metric-card">
+    <div className="metric-top">
+      <span>AVG. CONFIDENCE</span>
+      <Gauge size={17} />
+    </div>
+    <strong>{averageConfidence}%</strong>
+    <small>Across saved analyses</small>
+  </div>
+</div>
 
           <div className="workspace-heading">
             <div><h2>Debug workspace <span className="live-tag">CORE MODULE</span></h2><p>Submit a code snippet, console error, or stack trace.</p></div>
@@ -1466,6 +1784,7 @@ Rule-based confidence: {analysis.static_confidence ?? analysis.confidence ?? 0}%
 )}
 
 
+
 {/* Fix verification results */}
 <div>
   <span>10</span>
@@ -1484,46 +1803,54 @@ Rule-based confidence: {analysis.static_confidence ?? analysis.confidence ?? 0}%
     <div className="test-status">
       {verification.status === "passed" ? (
         <CheckCircle2 size={14} />
-      ) : (
+      ) : verification.status === "failed" ? (
         <Bug size={14} />
+      ) : (
+        <CircleHelp size={14} />
       )}
+
       {verification.status === "passed"
         ? "RESTRICTED CHECKS PASSED"
-        : "CHECKS FAILED"}
+        : verification.status === "failed"
+          ? "VERIFICATION FAILED"
+          : "NOT VERIFIED · CHECKS NOT RUN"}
     </div>
 
-    <p>
-      Passed: {verification.passed} /{" "}
-      {verification.passed + verification.failed}
-      <br />
-      Failed: {verification.failed}
-    </p>
+    {verification.passed + verification.failed > 0 ? (
+      <p>
+        Passed: {verification.passed} /{" "}
+        {verification.passed + verification.failed}
+        <br />
+        Failed: {verification.failed}
+      </p>
+    ) : (
+      <p>No verification checks were completed.</p>
+    )}
 
     <p>{verification.message}</p>
 
-    <ul className="test-case-list">
-      {verification.checks?.map(
-        (check: any, index: number) => (
+    {verification.checks?.length > 0 && (
+      <ul className="test-case-list">
+        {verification.checks.map((check: any, index: number) => (
           <li className="test-case-card" key={index}>
             <strong>{check.name}</strong>
-            <p>
-              Status: {check.status.toUpperCase()}
-            </p>
+            <p>Status: {check.status.toUpperCase()}</p>
             {check.message && <p>{check.message}</p>}
           </li>
-        )
-      )}
-    </ul>
+        ))}
+      </ul>
+    )}
 
     <p>
       <b>Verification scope:</b>{" "}
-      Restricted rule-based checks. This does not
-      verify the complete project.
+      {verification.verification_scope || "Restricted checks"}.
+      This does not verify the complete project or guarantee runtime behavior.
     </p>
   </>
 ) : (
   <p>No verification result available.</p>
 )}
+
 
 
     </div>
@@ -1560,7 +1887,42 @@ Rule-based confidence: {analysis.static_confidence ?? analysis.confidence ?? 0}%
             </section>
             <section className="panel activity-panel">
               <div className="panel-heading"><div className="panel-title"><Clock3 size={17} /><strong>Recent activity</strong></div><button className="text-button" onClick={() => setActivePage("History")}>View all <ArrowRight size={14} /></button></div>
-              <div className="activity-empty"><Search size={19} /><span>Your analysis history will appear here.</span></div>
+              {historyLoading ? (
+  <div className="activity-empty">
+    <Activity size={19} />
+    <span>Loading recent activity...</span>
+  </div>
+) : historyError ? (
+  <div className="activity-empty">
+    <CircleHelp size={19} />
+    <span>{historyError}</span>
+  </div>
+) : historyItems.length === 0 ? (
+  <div className="activity-empty">
+    <Search size={19} />
+    <span>Your analysis history will appear here.</span>
+  </div>
+) : (
+  <div className="history-list">
+    {historyItems.slice(0, 4).map((item, index) => (
+      <div className="history-item" key={item.id ?? index}>
+        <div className="history-item-main">
+          <div className="history-item-title">
+            <strong>{item.error_type || "Analysis"}</strong>
+            <span className={`severity-tag ${(item.severity || "medium").toLowerCase()}`}>
+              {item.severity || "Unspecified"}
+            </span>
+          </div>
+          <p>{item.root_cause || "No description available."}</p>
+          <div className="history-meta">
+            <span>{item.project_name || "Untitled project"}</span>
+            <span>{item.language || "Unknown language"}</span>
+          </div>
+        </div>
+      </div>
+    ))}
+  </div>
+)}
             </section>
           </div>
 
@@ -1570,12 +1932,10 @@ Rule-based confidence: {analysis.static_confidence ?? analysis.confidence ?? 0}%
         </div>
       </main>
 
-      {activePage !== "AI Assistant" && (
-  <DashboardRobot
-    status={robotStatus}
-    onClick={() => setActivePage("AI Assistant")}
-  />
-)}
+      <DashboardRobot
+  status={robotStatus}
+  onClick={() => setActivePage("AI Assistant")}
+/>
     </div>
   );
 }

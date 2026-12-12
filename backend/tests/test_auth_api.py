@@ -1,4 +1,8 @@
-﻿import pytest
+﻿import io
+import zipfile
+
+import app.main as main_module
+import pytest
 from fastapi.testclient import TestClient
 
 from app import database
@@ -132,3 +136,78 @@ def test_users_cannot_see_each_others_conversations(client):
 
     assert len(first_list.json()) == 1
     assert len(second_list.json()) == 0
+
+def test_project_analysis_is_saved_to_owner_history_only(
+    client,
+    monkeypatch,
+):
+    async def skip_gemini(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(
+        main_module,
+        "analyze_with_gemini",
+        skip_gemini,
+    )
+
+    first = register(client, "project-owner@example.test").json()
+    second = register(client, "other-user@example.test").json()
+
+    first_headers = {
+        "Authorization": f"Bearer {first['access_token']}"
+    }
+    second_headers = {
+        "Authorization": f"Bearer {second['access_token']}"
+    }
+
+    archive_buffer = io.BytesIO()
+
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "main.py",
+            "def calculate_total(items)\n"
+            "    return sum(items)\n",
+        )
+
+    response = client.post(
+        "/api/analyze-project",
+        headers=first_headers,
+        files={
+            "file": (
+                "sample-project.zip",
+                archive_buffer.getvalue(),
+                "application/zip",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["findings_count"] >= 1
+    assert len(result["saved_analysis_ids"]) == result["findings_count"]
+
+    first_history = client.get(
+        "/api/history",
+        headers=first_headers,
+    )
+    second_history = client.get(
+        "/api/history",
+        headers=second_headers,
+    )
+
+    assert first_history.status_code == 200
+    assert second_history.status_code == 200
+
+    first_items = first_history.json()["items"]
+    second_items = second_history.json()["items"]
+
+    saved_ids = {str(value) for value in result["saved_analysis_ids"]}
+    history_ids = {str(item["id"]) for item in first_items}
+
+    assert saved_ids.issubset(history_ids)
+    assert all(
+        item["project_name"] != "sample-project.zip"
+        for item in second_items
+    )

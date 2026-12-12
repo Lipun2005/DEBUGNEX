@@ -340,12 +340,49 @@ async def analyze_project(
 
                 ai_analyzed_count += 1
 
+
         result["ai_analyzed_findings"] = ai_analyzed_count
+
+        # Save every detected project finding to user history.
+        saved_analysis_ids = []
+
+        for finding in result.get("findings", []):
+            root_cause = finding.get(
+                "root_cause",
+                "Issue detected by static project analysis."
+            )
+
+            history_result = {
+                "language": finding.get("language", "unknown"),
+                "error_type": finding.get("error_type", "Unknown"),
+                "severity": finding.get("severity", "medium"),
+                "root_cause": root_cause,
+                "explanation": finding.get("explanation") or root_cause,
+                "suggested_fix": finding.get("suggested_fix", ""),
+                "corrected_code": finding.get("corrected_code"),
+                "confidence": finding.get("confidence", 0),
+                "engine": finding.get("engine", "static-project-analysis"),
+                "error_line": finding.get("error_line"),
+                "file_path": finding.get("file_path"),
+                "source_context": finding.get("source_context"),
+                "location_confidence": finding.get("location_confidence", 0),
+            }
+
+            analysis_id = save_analysis(
+                file.filename,
+                history_result,
+                file_contents.get(finding.get("file_path"), ""),
+                current_user["id"]
+            )
+
+            saved_analysis_ids.append(analysis_id)
 
         return {
             "project_name": file.filename,
+            "saved_analysis_ids": saved_analysis_ids,
             **result
         }
+
 
     except ValueError as error:
         raise HTTPException(
