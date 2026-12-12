@@ -402,6 +402,196 @@ def analyze_function_flows(
 
 
 
+def analyze_value_flows(
+    extracted_files: dict,
+    function_flow_map: dict,
+    max_flows: int = 200
+) -> dict:
+    """Trace static argument, parameter, return, and assignment evidence."""
+
+    if max_flows <= 0:
+        return {
+            "value_flows": [],
+            "value_flow_count": 0
+        }
+
+    parsed_files = {}
+
+    for file_path, content in extracted_files.items():
+        if PurePosixPath(file_path).suffix.lower() != ".py":
+            continue
+
+        try:
+            parsed_files[file_path] = ast.parse(
+                content,
+                filename=file_path
+            )
+        except SyntaxError:
+            continue
+
+    def find_function(tree, function_name):
+        matches = [
+            node for node in ast.walk(tree)
+            if isinstance(
+                node,
+                (ast.FunctionDef, ast.AsyncFunctionDef)
+            )
+            and node.name == function_name
+        ]
+
+        return matches[0] if len(matches) == 1 else None
+
+    def collect_returns(function_node):
+        expressions = []
+
+        class ReturnVisitor(ast.NodeVisitor):
+            def visit_FunctionDef(self, node):
+                if node is function_node:
+                    self.generic_visit(node)
+
+            def visit_AsyncFunctionDef(self, node):
+                if node is function_node:
+                    self.generic_visit(node)
+
+            def visit_ClassDef(self, node):
+                return
+
+            def visit_Return(self, node):
+                if node.value is not None:
+                    expressions.append(
+                        ast.unparse(node.value)
+                    )
+
+        ReturnVisitor().visit(function_node)
+
+        return expressions[:20]
+
+    value_flows = []
+
+    for call in function_flow_map.get("cross_file_calls", []):
+        source_file = call.get("source_file")
+        target_file = call.get("target_file")
+
+        source_tree = parsed_files.get(source_file)
+        target_tree = parsed_files.get(target_file)
+
+        if source_tree is None or target_tree is None:
+            continue
+
+        target_function = find_function(
+            target_tree,
+            call.get("callee")
+        )
+
+        if target_function is None:
+            continue
+
+        parameters = [
+            argument.arg
+            for argument in (
+                target_function.args.posonlyargs
+                + target_function.args.args
+            )
+        ]
+
+        argument_bindings = []
+
+        for index, argument in enumerate(call.get("arguments", [])):
+            if index < len(parameters):
+                argument_bindings.append({
+                    "argument": argument,
+                    "parameter": parameters[index],
+                    "binding_type": "positional"
+                })
+
+        for keyword in target_function.args.kwonlyargs:
+            if keyword.arg:
+                pass
+
+        caller_name = call.get("caller")
+        caller_node = (
+            find_function(source_tree, caller_name)
+            if caller_name != "<module>"
+            else source_tree
+        )
+
+        if caller_node is None:
+            continue
+
+        parent_map = {
+            child: parent
+            for parent in ast.walk(source_tree)
+            for child in ast.iter_child_nodes(parent)
+        }
+
+        assigned_to = []
+        matching_call = None
+
+        for node in ast.walk(caller_node):
+            if not isinstance(node, ast.Call):
+                continue
+
+            if node.lineno != call.get("line"):
+                continue
+
+            matching_call = node
+            parent = parent_map.get(node)
+
+            if isinstance(parent, ast.Assign):
+                assigned_to.extend(
+                    ast.unparse(target)
+                    for target in parent.targets
+                )
+            elif isinstance(parent, ast.AnnAssign):
+                assigned_to.append(
+                    ast.unparse(parent.target)
+                )
+            elif isinstance(parent, ast.NamedExpr):
+                assigned_to.append(
+                    ast.unparse(parent.target)
+                )
+
+            break
+
+        if matching_call is not None:
+            argument_bindings = []
+
+            for index, argument in enumerate(matching_call.args):
+                if index < len(parameters):
+                    argument_bindings.append({
+                        "argument": ast.unparse(argument),
+                        "parameter": parameters[index],
+                        "binding_type": "positional"
+                    })
+
+            for keyword in matching_call.keywords:
+                if keyword.arg in parameters:
+                    argument_bindings.append({
+                        "argument": ast.unparse(keyword.value),
+                        "parameter": keyword.arg,
+                        "binding_type": "keyword"
+                    })
+
+        value_flows.append({
+            "source_file": source_file,
+            "target_file": target_file,
+            "caller": caller_name,
+            "callee": call.get("callee"),
+            "call_line": call.get("line"),
+            "target_function_line": target_function.lineno,
+            "argument_bindings": argument_bindings,
+            "return_expressions": collect_returns(target_function),
+            "assigned_to": assigned_to[:10]
+        })
+
+        if len(value_flows) >= max_flows:
+            break
+
+    return {
+        "value_flows": value_flows,
+        "value_flow_count": len(value_flows)
+    }
+
 def get_related_project_context(
     file_path: str,
     extracted_files: dict,
@@ -601,6 +791,10 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
         extracted_files,
         project_map["dependencies"]
     )
+    value_flow_map = analyze_value_flows(
+    extracted_files,
+    function_flow_map
+)
 
     return {
 
@@ -610,6 +804,7 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
         "findings": findings,
         "dependency_map": project_map["dependencies"],
         "_function_flow_map": function_flow_map,
+        "_value_flow_map": value_flow_map,
         "dependency_count": project_map["dependency_count"],
         "files_with_dependencies": project_map["files_with_dependencies"],
         "analysis_mode": "static multi-file analysis",

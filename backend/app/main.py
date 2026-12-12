@@ -161,6 +161,7 @@ async def analyze_project(file: UploadFile = File(...)):
         # Keep extracted source files and flow evidence internal.
         file_contents = result.pop("_file_contents", {})
         function_flow_map = result.pop("_function_flow_map", {})
+        value_flow_map = result.pop("_value_flow_map", {})
 
         dependency_map = result.get("dependency_map", {})
 
@@ -184,6 +185,14 @@ async def analyze_project(file: UploadFile = File(...)):
                       or flow.get("target_file") == file_path
                   )
               ][:30]
+            related_value_flows = [
+                flow
+                for flow in value_flow_map.get("value_flows", [])
+                if (
+                    flow.get("source_file") == file_path
+                    or flow.get("target_file") == file_path
+                )
+            ][:30]
             related_files = get_related_project_context(
                 file_path,
                 file_contents,
@@ -205,7 +214,8 @@ async def analyze_project(file: UploadFile = File(...)):
                 requested_language,
                 project_context={
                     "related_files": related_files,
-                    "function_flow": related_flows
+                    "function_flow": related_flows,
+                    "value_flow": related_value_flows
                 }
               )
 

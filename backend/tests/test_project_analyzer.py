@@ -7,6 +7,7 @@ from app.services.project_analyzer import (
     analyze_project_archive,
     build_dependency_map,
     analyze_function_flows,
+    analyze_value_flows,
     get_related_project_context
 )
 
@@ -375,6 +376,63 @@ def calculate_total(items):
 
         finding = result["findings"][0]
         self.assertEqual(finding["file_path"], "app.py")
+    def test_project_archive_includes_cross_file_value_flow(self):
+        archive = create_zip({
+            "app.py": (
+                "from service import calculate\n"
+                "def run(value):\n"
+                "    result = calculate(value, amount=10)\n"
+                "    return result\n"
+            ),
+            "service.py": (
+                "def calculate(value, amount):\n"
+                "    return value + amount\n"
+            )
+        })
+
+        result = analyze_project_archive(archive)
+
+        value_flow_map = result["_value_flow_map"]
+        flows = value_flow_map["value_flows"]
+
+        self.assertGreaterEqual(len(flows), 1)
+
+        matching_flow = next(
+            (
+                flow for flow in flows
+                if (
+                    flow["source_file"] == "app.py"
+                    and flow["target_file"] == "service.py"
+                    and flow["callee"] == "calculate"
+                )
+            ),
+            None
+        )
+
+        self.assertIsNotNone(matching_flow)
+
+        bindings = matching_flow["argument_bindings"]
+
+        self.assertIn(
+            {
+                "argument": "value",
+                "parameter": "value",
+                "binding_type": "positional"
+            },
+            bindings
+        )
+
+        self.assertIn(
+            {
+                "argument": "10",
+                "parameter": "amount",
+                "binding_type": "keyword"
+            },
+            bindings
+        )
+
+        self.assertIn("result", matching_flow["assigned_to"])
+
 
     def test_related_context_includes_file_with_cross_file_call(self):
         files = {
@@ -400,5 +458,108 @@ def calculate_total(items):
 
         self.assertIn("service.py", related)
         self.assertIn("def calculate", related["service.py"])
+
+    def test_analyze_value_flows_maps_arguments_and_returns(self):
+        files = {
+            "app.py": (
+                "from service import calculate\n"
+                "def run(value):\n"
+                "    result = calculate(value, amount=10)\n"
+                "    return result\n"
+            ),
+            "service.py": (
+                "def calculate(value, amount):\n"
+                "    total = value + amount\n"
+                "    return total\n"
+            )
+        }
+
+        dependencies = build_dependency_map(files)["dependencies"]
+        function_flows = analyze_function_flows(files, dependencies)
+
+        result = analyze_value_flows(files, function_flows)
+
+        self.assertEqual(result["value_flow_count"], 1)
+
+        flow = result["value_flows"][0]
+
+        self.assertEqual(flow["caller"], "run")
+        self.assertEqual(flow["callee"], "calculate")
+        self.assertEqual(flow["assigned_to"], ["result"])
+        self.assertEqual(
+            flow["argument_bindings"],
+            [
+                {
+                    "argument": "value",
+                    "parameter": "value",
+                    "binding_type": "positional"
+                },
+                {
+                    "argument": "10",
+                    "parameter": "amount",
+                    "binding_type": "keyword"
+                }
+            ]
+        )
+        self.assertIn("total", flow["return_expressions"])
+
+    def test_analyze_value_flows_detects_positional_arguments(self):
+        files = {
+            "app.py": (
+                "from service import calculate\n"
+                "def run():\n"
+                "    return calculate(5, 10)\n"
+            ),
+            "service.py": (
+                "def calculate(first, second):\n"
+                "    return first + second\n"
+            )
+        }
+
+        dependencies = build_dependency_map(files)["dependencies"]
+        function_flows = analyze_function_flows(files, dependencies)
+        result = analyze_value_flows(files, function_flows)
+
+        bindings = result["value_flows"][0]["argument_bindings"]
+
+        self.assertEqual(bindings[0]["parameter"], "first")
+        self.assertEqual(bindings[0]["argument"], "5")
+        self.assertEqual(bindings[1]["parameter"], "second")
+        self.assertEqual(bindings[1]["argument"], "10")
+
+    def test_analyze_value_flows_skips_invalid_python_files(self):
+        files = {
+            "app.py": "def run(:\n    pass\n",
+            "service.py": "def calculate(value):\n    return value\n"
+        }
+
+        function_flows = {
+            "cross_file_calls": [
+                {
+                    "source_file": "app.py",
+                    "target_file": "service.py",
+                    "caller": "run",
+                    "callee": "calculate",
+                    "line": 2,
+                    "arguments": ["5"]
+                }
+            ]
+        }
+
+        result = analyze_value_flows(files, function_flows)
+
+        self.assertEqual(result["value_flow_count"], 0)
+        self.assertEqual(result["value_flows"], [])
+
+    def test_analyze_value_flows_respects_limit(self):
+        result = analyze_value_flows(
+            {},
+            {"cross_file_calls": []},
+            max_flows=0
+        )
+
+        self.assertEqual(result["value_flow_count"], 0)
+        self.assertEqual(result["value_flows"], [])
+
 if __name__ == "__main__":
     unittest.main()
