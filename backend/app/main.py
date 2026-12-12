@@ -167,7 +167,7 @@ def health():
         "status": "online",
         "service": "DEBUGNEX API",
         "engine": "rule-based",
-        "database": "SQLite"
+        "database": "PostgreSQL" if os.getenv("DATABASE_URL") else "SQLite"
     }
 
 
