@@ -283,22 +283,8 @@ def analyze_content(content, requested_language="auto"):
                 ]
             })
 
-            # Generate a targeted correction when the traceback
-            # contains the actual failing arithmetic source line.
-            source_match = re.search(
-                r"(?m)^\s*([A-Za-z_]\w*\s*\+=\s*.+)$",
-                content
-            )
-
-            if source_match:
-                original_line = source_match.group(1).strip()
-                left_side, right_side = original_line.split("+=", 1)
-
-                corrected_line = (
-                    f"{left_side.strip()} += float({right_side.strip()})"
-                )
-
-                result["corrected_code"] = corrected_line
+            # Do not guess whether mixed values should be converted to numbers or text.
+            # Leave corrected_code unset until intent is established.
 
 
 

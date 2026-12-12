@@ -194,3 +194,19 @@ def test_javascript_rejects_declaration_in_nested_block():
     )
 
     assert result["status"] == "failed"
+
+def test_python_typeerror_fix_is_not_claimed_verified():
+    result = verify_fix(
+        error_type="TypeError",
+        language="python",
+        original_code='total += item["price"]',
+        corrected_code='total += float(item["price"])',
+    )
+
+    assert result["status"] == "not_run"
+    assert result["execution_status"] == "not_run"
+    assert result["passed"] == 0
+    assert result["failed"] == 0
+    assert result["checks"] == []
+    assert result["verification_scope"] == "python_fix_not_executed"
+    assert "does not execute submitted Python code" in result["message"]

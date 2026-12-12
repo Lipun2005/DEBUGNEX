@@ -346,74 +346,17 @@ def verify_fix(
             normalized_language,
         )
 
-    if normalized_language != "python" or error_type != "TypeError":
+    if normalized_language == "python" and error_type == "TypeError":
+        result["verification_scope"] = "python_fix_not_executed"
         result["message"] = (
-            "Automated verification is not available "
-            "for this language and error type."
+            "This Python TypeError correction has not been verified. "
+            "DEBUGNEX does not execute submitted Python code. "
+            "Run the relevant project tests in a safe environment."
         )
         return result
 
-    if not re.search(r"\+=\s*float\s*\(", corrected_code):
-        result["message"] = (
-            "The proposed code does not match the supported "
-            "numeric-conversion fix pattern."
-        )
-        return result
-
-    checks = [
-        ("Integer string conversion", "100", 100.0),
-        ("Decimal string conversion", "19.99", 19.99),
-        ("Zero string conversion", "0", 0.0),
-    ]
-
-    for name, value, expected in checks:
-        try:
-            actual = float(value)
-            passed = actual == expected
-
-            result["checks"].append({
-                "name": name,
-                "status": "passed" if passed else "failed",
-                "expected": expected,
-                "actual": actual,
-            })
-
-            if passed:
-                result["passed"] += 1
-            else:
-                result["failed"] += 1
-
-        except (ValueError, TypeError) as error:
-            result["failed"] += 1
-            result["checks"].append({
-                "name": name,
-                "status": "failed",
-                "message": str(error),
-            })
-
-    try:
-        float("not-a-number")
-        result["failed"] += 1
-        result["checks"].append({
-            "name": "Invalid numeric input",
-            "status": "failed",
-            "message": "Expected ValueError was not raised.",
-        })
-    except ValueError:
-        result["passed"] += 1
-        result["checks"].append({
-            "name": "Invalid numeric input",
-            "status": "passed",
-            "message": "Invalid input correctly raises ValueError.",
-        })
-
-    result["status"] = (
-        "passed" if result["failed"] == 0 else "failed"
-    )
-    result["execution_status"] = "completed"
     result["message"] = (
-        "Restricted checks completed. These results verify "
-        "supported conversion behavior, not the full project."
+        "Automated verification is not available "
+        "for this language and error type."
     )
-
     return result

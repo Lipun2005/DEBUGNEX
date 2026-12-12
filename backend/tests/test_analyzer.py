@@ -37,7 +37,7 @@ total += item["price"]
         self.assertEqual(result["error_type"], "TypeError")
         self.assertEqual(result["severity"], "high")
         self.assertGreaterEqual(result["confidence"], 90)
-        self.assertIsNotNone(result["corrected_code"])
+        self.assertIsNone(result["corrected_code"])
 
     def test_detect_innermost_traceback_location(self):
         content = '''Traceback (most recent call last):
