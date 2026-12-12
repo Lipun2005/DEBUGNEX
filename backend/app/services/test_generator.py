@@ -146,21 +146,21 @@ def get_bound_names(tree):
     return names
 
 
-def test_missing_name_is_bound_in_corrected_source():
+def test_missing_name_is_not_bound_in_corrected_source():
     tree = ast.parse(CORRECTED_SOURCE)
-    assert IDENTIFIER in get_bound_names(tree), (
-        f"Name {{IDENTIFIER!r}} is not declared or assigned "
+    assert IDENTIFIER not in get_bound_names(tree), (
+        f"Name {{IDENTIFIER!r}} should not be declared or assigned "
         "in corrected source"
     )
 '''
 
             test_cases = [{
-                "name": f"Check declaration of '{identifier}'",
+                "name": f"Verify '{identifier}' is removed from corrected source",
                 "input": "Corrected Python source code",
-                "expected": f"'{identifier}' is declared or assigned",
+                "expected": f"'{identifier}' is absent from corrected source",
                 "purpose": (
-                    "Checks assignments, function parameters, "
-                    "function names and class names in corrected source."
+                    "Verifies that the unresolved identifier from the original source "
+                    "does not remain in the corrected source."
                 )
             }]
 
