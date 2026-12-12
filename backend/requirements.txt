@@ -5,3 +5,8 @@ python-dotenv
 httpx
 python-multipart
 reportlab
+
+tree-sitter
+tree-sitter-javascript
+tree-sitter-typescript
+psycopg[binary]>=3.2,<4

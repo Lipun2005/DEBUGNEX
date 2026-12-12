@@ -1,0 +1,58 @@
+{
+  "name": "debugnex",
+  "displayName": "DEBUGNEX AI Debugger",
+  "description": "AI-powered code analysis and safe fix suggestions using DEBUGNEX.",
+  "version": "1.0.0",
+  "publisher": "debugnex",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "debugnex.login",
+        "title": "DEBUGNEX: Login"
+      },
+      {
+        "command": "debugnex.analyze",
+        "title": "DEBUGNEX: Analyze Active File"
+      },
+      {
+        "command": "debugnex.generateTests",
+        "title": "DEBUGNEX: Generate Regression Tests"
+      },
+      {
+        "command": "debugnex.logout",
+        "title": "DEBUGNEX: Logout"
+      }
+    ],
+    "configuration": {
+      "title": "DEBUGNEX",
+      "properties": {
+        "debugnex.apiUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "DEBUGNEX backend URL"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^5.7.0"
+  }
+}
