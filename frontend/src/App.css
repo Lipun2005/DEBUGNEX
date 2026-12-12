@@ -1376,3 +1376,33 @@ h1 { font: 600 clamp(25px,3vw,36px) 'Space Grotesk'; letter-spacing: -1.2px; mar
     animation: none;
   }
 }
+
+/* VS Code Extension page */
+.extension-page { display: flex; flex-direction: column; gap: 18px; }
+.extension-hero { padding: 28px; display: flex; align-items: flex-start; gap: 22px; }
+.extension-hero-icon { width: 66px; height: 66px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: #D66A3A; background: #EEE2D2; }
+.extension-hero-copy h2 { font: 600 22px 'Space Grotesk'; margin: 12px 0 8px; }
+.extension-hero-copy p { max-width: 650px; color: #77796F; font-size: 12px; line-height: 1.7; }
+.extension-download { max-width: 310px; margin: 18px 0 8px; text-decoration: none; }
+.extension-hero-copy > small { color: #929185; font: 10px 'DM Mono'; }
+.extension-feature-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+.extension-feature { padding: 18px; }
+.extension-feature svg { color: #B56A49; }
+.extension-feature h3, .extension-tips h3 { font: 600 13px 'Space Grotesk'; margin: 12px 0 6px; }
+.extension-feature p { color: #77796F; font-size: 11px; line-height: 1.6; margin: 0; }
+.extension-guide { padding: 20px; }
+.extension-guide ol, .extension-tips ul { color: #62675D; font-size: 12px; line-height: 2; padding-left: 22px; }
+.extension-command-list { display: grid; gap: 0; }
+.extension-command { display: flex; justify-content: space-between; gap: 15px; padding: 13px 0; border-bottom: 1px solid #E8E2D5; font-size: 11px; }
+.extension-command strong { color: #42483E; }
+.extension-command span { color: #858579; text-align: right; }
+.extension-tips { margin-top: 18px; padding: 15px; background: #F0EBDD; border-radius: 6px; }
+.extension-tips h3 { margin-top: 0; }
+@media (max-width: 850px) {
+  .extension-feature-grid { grid-template-columns: repeat(2,1fr); }
+}
+@media (max-width: 560px) {
+  .extension-hero { flex-direction: column; }
+  .extension-command { flex-direction: column; gap: 5px; }
+  .extension-command span { text-align: left; }
+}

@@ -40,6 +40,10 @@ import {
   Volume2,
   VolumeX,
   Mic,
+  Download,
+  FlaskConical,
+  FileDown,
+  Terminal,
 } from "lucide-react";
 import "./App.css";
 import DashboardRobot from "./DashboardRobot";
@@ -933,7 +937,11 @@ function App({ authToken, currentUser }: AppProps) {
             <div className="system-status">
               <span /> SYSTEM READY
             </div>
-            <button className="icon-button" title="Help">
+            <button
+              className="icon-button"
+              title="Help"
+              onClick={() => window.alert("DEBUGNEX Help\n\n1. Open AI Assistant to chat and investigate errors.\n2. Open Project Analyzer to analyze a project.\n3. Open History to review previous analyses.\n4. Use Settings to configure your workspace.\n5. Review suggested fixes before applying them.")}
+            >
               <CircleHelp size={18} />
             </button>
             <button
@@ -1361,6 +1369,133 @@ function App({ authToken, currentUser }: AppProps) {
                   </p>
                 </>
               )}
+            </div>
+                    ) : activePage === "VS Code Extension" ? (
+            <div className="extension-page">
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">
+                    <span className="eyebrow-line" /> DEVELOPER TOOLING
+                  </div>
+                  <h1>DEBUGNEX for VS Code.</h1>
+                  <p className="page-subtitle">
+                    Bring intelligent debugging directly into your editor.
+                  </p>
+                </div>
+                <div className="date-label">
+                  <Code2 size={17} /> VERSION 1.0.0
+                </div>
+              </div>
+
+              <section className="panel extension-hero">
+                <div className="extension-hero-icon">
+                  <Code2 size={30} />
+                </div>
+                <div className="extension-hero-copy">
+                  <span className="live-tag">OFFICIAL EXTENSION</span>
+                  <h2>Debug smarter without leaving VS Code.</h2>
+                  <p>
+                    Analyze code, generate regression tests, review suggested
+                    fixes and download PDF reports from your editor.
+                  </p>
+                  <a
+                    className="analyze-button extension-download"
+                    href="/downloads/debugnex-1.0.0.vsix"
+                    download="debugnex-1.0.0.vsix"
+                  >
+                    <Download size={17} />
+                    Download VS Code Extension
+                    <ArrowRight size={17} />
+                  </a>
+                  <small>Package: debugnex-1.0.0.vsix</small>
+                </div>
+              </section>
+
+              <div className="extension-feature-grid">
+                {[
+                  {
+                    icon: Bug,
+                    title: "Analyze active file",
+                    description: "Inspect code and understand detected errors.",
+                  },
+                  {
+                    icon: FlaskConical,
+                    title: "Generate regression tests",
+                    description: "Create tests to help prevent recurring bugs.",
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: "Review safe fixes",
+                    description: "Inspect proposed changes before applying them.",
+                  },
+                  {
+                    icon: FileDown,
+                    title: "Download PDF reports",
+                    description: "Save the latest analysis report locally.",
+                  },
+                ].map((feature) => {
+                  const FeatureIcon = feature.icon;
+                  return (
+                    <article className="panel extension-feature" key={feature.title}>
+                      <FeatureIcon size={21} />
+                      <h3>{feature.title}</h3>
+                      <p>{feature.description}</p>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <section className="panel extension-guide">
+                <div className="panel-heading">
+                  <div className="panel-title">
+                    <Download size={18} />
+                    <strong>Installation guide</strong>
+                  </div>
+                  <span className="panel-meta">WINDOWS / VS CODE</span>
+                </div>
+                <ol>
+                  <li>Download the DEBUGNEX `.vsix` file above.</li>
+                  <li>Open Visual Studio Code.</li>
+                  <li>Open Extensions using Ctrl + Shift + X.</li>
+                  <li>Open the Extensions menu and select Install from VSIX.</li>
+                  <li>Select the downloaded `debugnex-1.0.0.vsix` file.</li>
+                  <li>Reload VS Code if requested.</li>
+                </ol>
+              </section>
+
+              <section className="panel extension-guide">
+                <div className="panel-heading">
+                  <div className="panel-title">
+                    <Terminal size={18} />
+                    <strong>Commands and tips</strong>
+                  </div>
+                  <span className="panel-meta">QUICK REFERENCE</span>
+                </div>
+                <div className="extension-command-list">
+                  {[
+                    ["DEBUGNEX: Login", "Connect using your DEBUGNEX account."],
+                    ["DEBUGNEX: Analyze Active File", "Analyze the currently open source file."],
+                    ["DEBUGNEX: Generate Regression Tests", "Generate tests for the current analysis."],
+                    ["DEBUGNEX: Download Latest PDF Report", "Save the latest analysis as a PDF."],
+                    ["DEBUGNEX: Logout", "Clear the extension's stored login token."],
+                  ].map(([command, description]) => (
+                    <div className="extension-command" key={command}>
+                      <strong>{command}</strong>
+                      <span>{description}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="extension-tips">
+                  <h3>Tips for better results</h3>
+                  <ul>
+                    <li>Open the correct project and source file before analysis.</li>
+                    <li>Keep the DEBUGNEX backend running and check its configured API URL.</li>
+                    <li>Log in before running analysis or downloading reports.</li>
+                    <li>Review every suggested fix before accepting it.</li>
+                    <li>Run generated tests and verify changes yourself.</li>
+                  </ul>
+                </div>
+              </section>
             </div>
           ) : activePage === "AI Assistant" ? (
             <div className="chat-page">
