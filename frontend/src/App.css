@@ -1406,3 +1406,317 @@ h1 { font: 600 clamp(25px,3vw,36px) 'Space Grotesk'; letter-spacing: -1.2px; mar
   .extension-command { flex-direction: column; gap: 5px; }
   .extension-command span { text-align: left; }
 }
+\n
+/* Analytics workspace */
+.analytics-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.analytics-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.analytics-heading h1 {
+  margin: 8px 0 5px;
+}
+
+.analytics-metrics {
+  margin-bottom: 0;
+}
+
+.analytics-chart-panel {
+  padding: 20px;
+}
+
+.analytics-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  padding: 12px 0 4px;
+}
+
+.analytics-bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+  font-size: 13px;
+}
+
+.analytics-bar-label strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.analytics-bar-track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(150, 150, 130, 0.16);
+}
+
+.analytics-bar-fill {
+  height: 100%;
+  min-width: 3px;
+  border-radius: inherit;
+  background: #b58b55;
+  transition: width 350ms ease;
+}
+
+.analytics-empty {
+  padding: 18px 0;
+  color: #999c8f;
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .analytics-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+\n
+/* Reports and workspace settings */
+.reports-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 17px 0;
+  border-bottom: 1px solid rgba(150, 150, 130, 0.18);
+}
+
+.report-row:last-child {
+  border-bottom: 0;
+}
+
+.report-row-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 9px;
+  background: rgba(181, 139, 85, 0.12);
+  color: #b58b55;
+}
+
+.report-row-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.report-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.report-row-content > p {
+  margin: 6px 0;
+  color: #999c8f;
+  font-size: 13px;
+}
+
+.report-download-button {
+  flex: 0 0 auto;
+}
+
+.reports-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 42px 15px;
+  text-align: center;
+  color: #999c8f;
+}
+
+.reports-empty h3,
+.reports-empty p {
+  margin: 0;
+}
+
+.settings-panel {
+  padding: 22px;
+}
+
+.setting-row,
+.settings-account-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 19px 0;
+  border-bottom: 1px solid rgba(150, 150, 130, 0.18);
+}
+
+.setting-row p,
+.settings-account-actions p {
+  margin: 6px 0 0;
+  color: #999c8f;
+  font-size: 12px;
+}
+
+.settings-value {
+  max-width: 55%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 12px;
+}
+
+.settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #79a88a;
+  font-size: 12px;
+}
+
+.settings-logout-button {
+  border: 1px solid rgba(190, 90, 80, 0.4);
+  border-radius: 7px;
+  padding: 9px 15px;
+  background: transparent;
+  color: #c77b70;
+  cursor: pointer;
+}
+
+.settings-note {
+  margin-top: 18px;
+  color: #999c8f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 650px) {
+  .report-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .report-row-content {
+    width: calc(100% - 60px);
+  }
+
+  .report-download-button {
+    margin-left: 57px;
+  }
+
+  .setting-row,
+  .settings-account-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-value {
+    max-width: 100%;
+    text-align: left;
+  }
+}
+
+
+/* Animated analytics dashboard */
+.analytics-page {
+  animation: analytics-page-enter 550ms ease both;
+}
+
+.analytics-overview {
+  animation: analytics-overview-enter 650ms ease both;
+}
+
+.analytics-metrics .metric-card {
+  animation: analytics-card-enter 650ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.analytics-metrics .metric-card:nth-child(2) { animation-delay: 90ms; }
+.analytics-metrics .metric-card:nth-child(3) { animation-delay: 180ms; }
+.analytics-metrics .metric-card:nth-child(4) { animation-delay: 270ms; }
+
+.analytics-chart-panel {
+  animation: analytics-chart-enter 750ms ease 180ms both;
+}
+
+.analytics-bar-row {
+  animation: analytics-bar-enter 600ms ease both;
+}
+
+.analytics-bar-row:nth-child(2) { animation-delay: 90ms; }
+.analytics-bar-row:nth-child(3) { animation-delay: 180ms; }
+.analytics-bar-row:nth-child(4) { animation-delay: 270ms; }
+.analytics-bar-row:nth-child(5) { animation-delay: 360ms; }
+.analytics-bar-row:nth-child(6) { animation-delay: 450ms; }
+
+.analytics-bar-fill {
+  transform-origin: left center;
+  animation: analytics-fill-grow 1100ms cubic-bezier(.18,.72,.25,1) both;
+  transition: width 900ms cubic-bezier(.18,.72,.25,1);
+  position: relative;
+  overflow: hidden;
+}
+
+.analytics-bar-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.22) 48%, transparent 75%);
+  transform: translateX(-110%);
+  animation: analytics-bar-shimmer 1800ms ease-in-out 500ms infinite;
+}
+
+@keyframes analytics-page-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes analytics-overview-enter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes analytics-card-enter {
+  from { opacity: 0; transform: translateY(18px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes analytics-chart-enter {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes analytics-bar-enter {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes analytics-fill-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes analytics-bar-shimmer {
+  0%, 35% { transform: translateX(-110%); }
+  75%, 100% { transform: translateX(110%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analytics-page,
+  .analytics-overview,
+  .analytics-metrics .metric-card,
+  .analytics-chart-panel,
+  .analytics-bar-row,
+  .analytics-bar-fill,
+  .analytics-bar-fill::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

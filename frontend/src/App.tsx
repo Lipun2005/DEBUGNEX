@@ -1,4 +1,4 @@
-﻿import { apiUrl } from "./api";
+﻿import { apiUrl, API_BASE_URL } from "./api";
 
 import {
   useEffect,
@@ -617,6 +617,22 @@ function App({ authToken, currentUser }: AppProps) {
         )
       : 0;
 
+  const errorTypeStats = Object.entries(
+    historyItems.reduce<Record<string, number>>((counts, item) => {
+      const type = item.error_type?.trim() || "Unknown";
+      counts[type] = (counts[type] || 0) + 1;
+      return counts;
+    }, {}),
+  )
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  const maxErrorCount = Math.max(
+    1,
+    ...errorTypeStats.map((item) => item.count),
+  );
+
   const navigation = [
     {
       section: "WORKSPACE",
@@ -625,6 +641,7 @@ function App({ authToken, currentUser }: AppProps) {
         { name: "Debug Workspace", icon: Bug },
         { name: "Project Analyzer", icon: FolderOpen },
         { name: "AI Assistant", icon: Bot },
+
       ],
     },
     {
@@ -885,7 +902,6 @@ function App({ authToken, currentUser }: AppProps) {
                 >
                   <Icon size={17} strokeWidth={1.8} />
                   {item.name}
-                  {item.name === "AI Assistant" && <span className="nav-dot" />}
                 </button>
               );
             })}
@@ -940,7 +956,7 @@ function App({ authToken, currentUser }: AppProps) {
             <button
               className="icon-button"
               title="Help"
-              onClick={() => window.alert("DEBUGNEX Help\n\n1. Open AI Assistant to chat and investigate errors.\n2. Open Project Analyzer to analyze a project.\n3. Open History to review previous analyses.\n4. Use Settings to configure your workspace.\n5. Review suggested fixes before applying them.")}
+              onClick={() => window.alert("DEBUGNEX Help\n\n1. Open Analytics to view animated insights. Open AI Assistant to chat with DEBUGNEX.\n2. Open Project Analyzer to analyze a project.\n3. Open History to review previous analyses.\n4. Use Settings to configure your workspace.\n5. Review suggested fixes before applying them.")}
             >
               <CircleHelp size={18} />
             </button>
@@ -1117,6 +1133,171 @@ function App({ authToken, currentUser }: AppProps) {
                     </div>
                   </>
                 )}
+              </section>
+            </div>
+          ) : activePage === "Reports" ? (
+            <div className="reports-page">
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">
+                    <span className="eyebrow-line" /> REPORT CENTER
+                  </div>
+                  <h1>Your analysis reports.</h1>
+                  <p className="page-subtitle">
+                    Review saved diagnoses and download authenticated PDF reports.
+                  </p>
+                </div>
+                <div className="date-label">
+                  <FileText size={16} /> {historyItems.length} reports available
+                </div>
+              </div>
+
+              <section className="panel reports-panel">
+                <div className="panel-heading">
+                  <div className="panel-title">
+                    <FileDown size={18} />
+                    <strong>Saved analysis reports</strong>
+                  </div>
+                  <span className="panel-meta">LATEST FIRST</span>
+                </div>
+
+                {historyLoading ? (
+                  <p className="analytics-empty">Loading saved reports...</p>
+                ) : historyError ? (
+                  <p className="analytics-empty">{historyError}</p>
+                ) : historyItems.length === 0 ? (
+                  <div className="reports-empty">
+                    <FileText size={32} />
+                    <h3>No reports yet</h3>
+                    <p>Run an analysis in Debug Workspace to create your first report.</p>
+                    <button className="text-button" onClick={() => setActivePage("Debug Workspace")}>
+                      Start an analysis <ArrowRight size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="reports-list">
+                    {historyItems.map((item) => (
+                      <article className="report-row" key={item.id}>
+                        <div className="report-row-icon">
+                          <FileText size={20} />
+                        </div>
+                        <div className="report-row-content">
+                          <div className="report-row-title">
+                            <strong>{item.error_type || "Analysis report"}</strong>
+                            <span className={`severity-tag ${(item.severity || "unknown").toLowerCase()}`}>
+                              {item.severity || "Unknown"}
+                            </span>
+                          </div>
+                          <p>{item.root_cause || "No root-cause description available."}</p>
+                          <div className="history-meta">
+                            <span>{item.project_name || "Standalone analysis"}</span>
+                            <span>{item.language}</span>
+                            <span>{item.created_at}</span>
+                            <span>{item.confidence}% confidence</span>
+                          </div>
+                        </div>
+                        <button
+                          className="text-button report-download-button"
+                          onClick={async () => {
+                            try {
+                              const response = await fetch(
+                                apiUrl(`/api/analyses/${item.id}/report`),
+                                { headers: authHeaders },
+                              );
+                              if (!response.ok) {
+                                throw new Error(
+                                  response.status === 404
+                                    ? "This report is unavailable."
+                                    : `PDF download failed (${response.status}).`,
+                                );
+                              }
+                              const blob = await response.blob();
+                              if (!blob.size) throw new Error("The report file is empty.");
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement("a");
+                              link.href = url;
+                              link.download = `DEBUGNEX-Report-${item.id}.pdf`;
+                              document.body.appendChild(link);
+                              link.click();
+                              link.remove();
+                              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                            } catch (error) {
+                              window.alert(
+                                error instanceof Error ? error.message : "Unable to download report.",
+                              );
+                            }
+                          }}
+                        >
+                          <Download size={15} /> PDF
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : activePage === "Settings" ? (
+            <div className="settings-page">
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">
+                    <span className="eyebrow-line" /> WORKSPACE CONFIGURATION
+                  </div>
+                  <h1>Settings.</h1>
+                  <p className="page-subtitle">
+                    Review your connection and account session.
+                  </p>
+                </div>
+                <div className="date-label">
+                  <Settings size={16} /> WORKSPACE
+                </div>
+              </div>
+
+              <section className="panel settings-panel">
+                <div className="panel-heading">
+                  <div className="panel-title">
+                    <Settings size={18} />
+                    <strong>Backend connection</strong>
+                  </div>
+                  <span className="panel-meta">ACTIVE CONFIGURATION</span>
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <strong>API base URL</strong>
+                    <p>The endpoint used by DEBUGNEX for analysis, chat and reports.</p>
+                  </div>
+                  <code className="settings-value">{API_BASE_URL}</code>
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <strong>Authentication</strong>
+                    <p>Your current session uses an authenticated access token.</p>
+                  </div>
+                  <span className="settings-status">
+                    <ShieldCheck size={15} /> Signed in
+                  </span>
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <strong>Analysis data</strong>
+                    <p>Your analysis history and reports are retrieved through your authenticated account.</p>
+                  </div>
+                  <button className="text-button" onClick={() => setActivePage("History")}>
+                    View history <ArrowRight size={14} />
+                  </button>
+                </div>
+                <div className="settings-account-actions">
+                  <div>
+                    <strong>Sign out</strong>
+                    <p>End this DEBUGNEX session on this browser.</p>
+                  </div>
+                  <button className="settings-logout-button" onClick={handleLogout}>
+                    Sign out
+                  </button>
+                </div>
+                <p className="settings-note">
+                  The API URL is supplied by the deployment configuration. Change VITE_API_URL in your environment and rebuild to use another backend.
+                </p>
               </section>
             </div>
           ) : activePage === "Project Analyzer" ? (
@@ -1494,6 +1675,87 @@ function App({ authToken, currentUser }: AppProps) {
                     <li>Review every suggested fix before accepting it.</li>
                     <li>Run generated tests and verify changes yourself.</li>
                   </ul>
+                </div>
+              </section>
+            </div>
+          ) : activePage === "Analytics" ? (
+            <div className="analytics-page">
+              <section className="analytics-overview">
+                <div className="analytics-heading">
+                  <div>
+                    <div className="eyebrow">
+                      <span className="eyebrow-line" /> ANALYSIS INTELLIGENCE
+                    </div>
+                    <h1>Analytics overview.</h1>
+                    <p className="page-subtitle">
+                      Explore live metrics and animated insights from your saved analysis history.
+                    </p>
+                  </div>
+                  <button className="text-button" onClick={() => setActivePage("History")}>
+                    View history <ArrowRight size={14} />
+                  </button>
+                </div>
+
+                <div className="metric-grid analytics-metrics">
+                  <div className="metric-card">
+                    <span>Total analyses</span>
+                    <strong>{totalAnalyses}</strong>
+                    <small>Saved analysis records</small>
+                  </div>
+                  <div className="metric-card">
+                    <span>Average confidence</span>
+                    <strong>{averageConfidence}%</strong>
+                    <small>Across saved analyses</small>
+                  </div>
+                  <div className="metric-card">
+                    <span>Type errors</span>
+                    <strong>{typeErrorCount}</strong>
+                    <small>Recorded TypeError cases</small>
+                  </div>
+                  <div className="metric-card">
+                    <span>Unknown errors</span>
+                    <strong>{unknownErrorCount}</strong>
+                    <small>Unclassified error cases</small>
+                  </div>
+                </div>
+
+                <div className="panel analytics-chart-panel">
+                  <div className="panel-heading">
+                    <div className="panel-title">
+                      <Activity size={18} />
+                      <strong>Error distribution</strong>
+                    </div>
+                    <span className="panel-meta">FROM SAVED ANALYSES</span>
+                  </div>
+
+                  {historyLoading ? (
+                    <p className="analytics-empty">Loading analysis data...</p>
+                  ) : historyError ? (
+                    <p className="analytics-empty">{historyError}</p>
+                  ) : errorTypeStats.length === 0 ? (
+                    <p className="analytics-empty">
+                      No saved analyses yet. Run an analysis to populate this chart.
+                    </p>
+                  ) : (
+                    <div className="analytics-bars">
+                      {errorTypeStats.map((item) => (
+                        <div className="analytics-bar-row" key={item.name}>
+                          <div className="analytics-bar-label">
+                            <span>{item.name}</span>
+                            <strong>{item.count}</strong>
+                          </div>
+                          <div className="analytics-bar-track">
+                            <div
+                              className="analytics-bar-fill"
+                              style={{
+                                width: `${(item.count / maxErrorCount) * 100}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </section>
             </div>
@@ -2466,10 +2728,12 @@ function App({ authToken, currentUser }: AppProps) {
         </div>
       </main>
 
-      <DashboardRobot
-        status={robotStatus}
-        onClick={() => setActivePage("AI Assistant")}
-      />
+      {activePage !== "AI Assistant" && (
+        <DashboardRobot
+          status={robotStatus}
+          onClick={() => setActivePage("AI Assistant")}
+        />
+      )}
     </div>
   );
 }
