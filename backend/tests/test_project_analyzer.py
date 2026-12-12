@@ -527,6 +527,33 @@ def calculate_total(items):
         self.assertEqual(bindings[1]["parameter"], "second")
         self.assertEqual(bindings[1]["argument"], "10")
 
+    def test_analyze_value_flows_detects_keyword_only_arguments(self):
+        files = {
+            "app.py": (
+                "from service import calculate\n"
+                "def run(value):\n"
+                "    return calculate(value, amount=10)\n"
+            ),
+            "service.py": (
+                "def calculate(value, *, amount):\n"
+                "    return value + amount\n"
+            )
+        }
+
+        dependencies = build_dependency_map(files)["dependencies"]
+        function_flows = analyze_function_flows(files, dependencies)
+        result = analyze_value_flows(files, function_flows)
+
+        self.assertEqual(result["value_flow_count"], 1)
+        self.assertIn(
+            {
+                "argument": "10",
+                "parameter": "amount",
+                "binding_type": "keyword"
+            },
+            result["value_flows"][0]["argument_bindings"]
+        )
+
     def test_analyze_value_flows_skips_invalid_python_files(self):
         files = {
             "app.py": "def run(:\n    pass\n",

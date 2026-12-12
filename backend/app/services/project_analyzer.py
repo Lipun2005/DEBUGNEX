@@ -493,6 +493,13 @@ def analyze_value_flows(
                 + target_function.args.args
             )
         ]
+        keyword_parameters = {
+            argument.arg
+            for argument in (
+                target_function.args.args
+                + target_function.args.kwonlyargs
+            )
+        }
 
         argument_bindings = []
 
@@ -503,10 +510,6 @@ def analyze_value_flows(
                     "parameter": parameters[index],
                     "binding_type": "positional"
                 })
-
-        for keyword in target_function.args.kwonlyargs:
-            if keyword.arg:
-                pass
 
         caller_name = call.get("caller")
         caller_node = (
@@ -565,7 +568,7 @@ def analyze_value_flows(
                     })
 
             for keyword in matching_call.keywords:
-                if keyword.arg in parameters:
+                if keyword.arg in keyword_parameters:
                     argument_bindings.append({
                         "argument": ast.unparse(keyword.value),
                         "parameter": keyword.arg,
