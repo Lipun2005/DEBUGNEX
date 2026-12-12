@@ -30,6 +30,10 @@
         "title": "DEBUGNEX: Generate Regression Tests"
       },
       {
+        "command": "debugnex.downloadReport",
+        "title": "DEBUGNEX: Download Latest PDF Report"
+      },
+      {
         "command": "debugnex.logout",
         "title": "DEBUGNEX: Logout"
       }

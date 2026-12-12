@@ -25,6 +25,86 @@ let pendingFix: {
     correctedCode: string;
 } | undefined;
 
+let pendingReport: number | undefined;
+
+async function downloadLatestReport(
+    context: vscode.ExtensionContext
+): Promise<void> {
+    if (pendingReport === undefined) {
+        vscode.window.showWarningMessage(
+            "Run an analysis first. No report is available to download."
+        );
+        return;
+    }
+
+    const token = await context.secrets.get(TOKEN_KEY);
+    if (!token) {
+        vscode.window.showWarningMessage("Please log in to DEBUGNEX first.");
+        return;
+    }
+
+    const analysisId = pendingReport;
+
+    try {
+        await vscode.window.withProgress({
+            location: vscode.ProgressLocation.Notification,
+            title: "DEBUGNEX is preparing your PDF report..."
+        }, async () => {
+            const response = await fetch(
+                `${apiUrl()}/api/analyses/${analysisId}/report`,
+                {
+                    method: "GET",
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            );
+
+            if (!response.ok) {
+                const detail = await response.text();
+                throw new Error(
+                    `Report download failed (${response.status}): ${detail.slice(0, 300)}`
+                );
+            }
+
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.toLowerCase().includes("application/pdf")) {
+                throw new Error("The server did not return a PDF report.");
+            }
+
+            const bytes = new Uint8Array(await response.arrayBuffer());
+            if (bytes.length === 0) {
+                throw new Error("The downloaded PDF is empty.");
+            }
+
+            const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+            const defaultUri = workspaceFolder
+                ? vscode.Uri.joinPath(
+                    workspaceFolder.uri,
+                    `DEBUGNEX_Report_${analysisId}.pdf`
+                )
+                : undefined;
+
+            const destination = await vscode.window.showSaveDialog({
+                defaultUri,
+                saveLabel: "Save DEBUGNEX PDF",
+                filters: { "PDF document": ["pdf"] }
+            });
+
+            if (!destination) return;
+
+            await vscode.workspace.fs.writeFile(destination, bytes);
+            vscode.window.showInformationMessage(
+                `DEBUGNEX PDF report saved: ${destination.fsPath}`
+            );
+        });
+    } catch (error) {
+        vscode.window.showErrorMessage(
+            `DEBUGNEX PDF: ${error instanceof Error ? error.message : String(error)}`
+        );
+    }
+}
+
 function apiUrl(): string {
     return (vscode.workspace.getConfiguration("debugnex")
         .get<string>("apiUrl") || "http://127.0.0.1:8000").replace(/\/+$/, "");
@@ -199,6 +279,10 @@ async function analyze(
         });
 
         const a = result.analysis;
+        pendingReport = Number.isInteger(a.id) && a.id! > 0
+            ? a.id
+            : undefined;
+
         const sections = [
             reportSection("Error", a.error_type),
             reportSection("Severity", a.severity),
@@ -314,9 +398,13 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand("debugnex.generateTests", () =>
             analyze(context, true)
         ),
+        vscode.commands.registerCommand("debugnex.downloadReport", () =>
+            downloadLatestReport(context)
+        ),
         vscode.commands.registerCommand("debugnex.logout", async () => {
             await context.secrets.delete(TOKEN_KEY);
             pendingFix = undefined;
+            pendingReport = undefined;
             vscode.window.showInformationMessage("Logged out of DEBUGNEX.");
         })
     );
