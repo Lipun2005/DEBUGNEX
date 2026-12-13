@@ -258,19 +258,6 @@ The following screenshots show the main DEBUGNEX application interfaces and feat
 
 ### VS Code Extension
 ![VS Code Extension](docs/screenshots/vscode-extension.png)
-## Submission Checklist
-
-- [x] Confirm the repository is public and named exactly as required by the team.
-- [x] Add all team-member names, GitHub handles, and responsibilities.
-- [ ] Verify individual, meaningful commits from every team member.
-- [ ] Confirm `skills/SKILL.md` is committed and referenced here.
-- [x] Add current application screenshots.
-- [x] Verify the live application works end-to-end in an incognito browser.
-- [x] Run dependency and secret scans; resolve all Critical and High findings.
-- [x] Verify no secrets are committed in source files or Git history.
-- [x] Confirm setup instructions match the actual repository.
-- [ ] Submit both the public GitHub URL and live application URL on Google Classroom.
-
 ## Acknowledgement
 
 Developed as a college AI Capstone Project assigned through the college by MOHS10 Technology.
