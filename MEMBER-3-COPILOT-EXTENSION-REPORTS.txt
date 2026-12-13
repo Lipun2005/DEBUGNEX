@@ -1,0 +1,302 @@
+============================================================
+DEBUGNEX PROJECT
+MEMBER 3 – COPILOT, VS CODE EXTENSION AND REPORTS
+============================================================
+
+MEMBER INFORMATION
+------------------
+Name: Sibani Padhi
+GitHub Username: sibani21
+Role: Copilot, VS Code Extension and Reports
+Project: DEBUGNEX
+
+============================================================
+1. INTRODUCTION
+============================================================
+
+This document explains the responsibilities associated with
+the Copilot, VS Code Extension and Reports workstream in
+the DEBUGNEX project.
+
+The objective of this workstream is to support developer
+productivity through editor-related assistance, debugging
+workflow integration, and organized reporting.
+
+The exact functionality must be understood from the current
+repository implementation. Features that are planned but
+not implemented must not be described as completed.
+
+============================================================
+2. ROLE AND RESPONSIBILITIES
+============================================================
+
+The assigned responsibilities include:
+
+1. Understanding the Copilot-related functionality.
+2. Understanding the VS Code extension architecture.
+3. Reviewing how editor-related features interact with
+   the debugging system.
+4. Understanding how debugging information is presented.
+5. Reviewing report-related functionality.
+6. Identifying missing or incorrect information in reports.
+7. Documenting the user workflow.
+8. Coordinating with the AI and backend developers.
+9. Recording observations and reporting issues.
+10. Supporting documentation and verification.
+
+============================================================
+3. UNDERSTANDING COPILOT
+============================================================
+
+Copilot-related functionality is intended to assist
+developers during their programming and debugging workflow.
+
+Depending on the implemented features, this may involve:
+
+- Providing programming assistance.
+- Helping users understand errors.
+- Supporting debugging-related suggestions.
+- Presenting relevant information to developers.
+- Connecting editor workflows with debugging services.
+
+The actual implemented capabilities must be verified
+from the project source code.
+
+A planned capability must not be presented as an
+operational feature without verification.
+
+============================================================
+4. UNDERSTANDING THE VS CODE EXTENSION
+============================================================
+
+Visual Studio Code is a development environment used
+by programmers to write and manage source code.
+
+A VS Code extension can add functionality to the editor.
+
+The DEBUGNEX extension workstream is concerned with
+understanding and documenting how editor-related
+functionality connects to the project.
+
+Important areas to examine include:
+
+1. Extension structure.
+2. Extension activation.
+3. Available commands.
+4. User interactions.
+5. Input and output handling.
+6. Communication with backend services.
+7. Error handling.
+8. Extension configuration.
+9. Debugging workflow.
+10. Installation and usage instructions.
+
+The exact commands and activation events must be
+taken from the implemented extension.
+
+============================================================
+5. EXTENSION WORKFLOW
+============================================================
+
+A general editor integration workflow can be represented
+as follows:
+
+Developer opens VS Code
+        |
+        v
+Extension is activated
+        |
+        v
+Developer interacts with an available command
+        |
+        v
+Extension processes the request
+        |
+        v
+Required debugging service is contacted
+        |
+        v
+Response is received
+        |
+        v
+Information is presented to the developer
+
+This is a conceptual workflow. The actual implementation
+must be checked before claiming every step is supported.
+
+============================================================
+6. COPILOT AND DEBUGGING INTEGRATION
+============================================================
+
+The purpose of integration is to make debugging assistance
+available within the developer workflow.
+
+Important verification points:
+
+1. Does the extension accept the intended input?
+2. Is the request formatted correctly?
+3. Does the extension communicate with the expected service?
+4. Is the response handled correctly?
+5. Are errors communicated clearly?
+6. Is sensitive information protected?
+7. Does the extension behave correctly when a service
+   is unavailable?
+
+The integration must be tested using the actual
+implemented extension and backend.
+
+============================================================
+7. REPORTS MODULE
+============================================================
+
+Reports help organize and communicate debugging information.
+
+The report-related workstream focuses on:
+
+- Understanding the available report functionality.
+- Identifying the information included in reports.
+- Checking whether information is presented clearly.
+- Reviewing report generation and display behavior.
+- Recording missing or incorrect information.
+- Helping developers understand reported issues.
+
+The exact report format and available fields must be
+confirmed from the application.
+
+============================================================
+8. REPORT CONTENT
+============================================================
+
+Depending on the implemented functionality, useful
+debugging report information may include:
+
+1. Issue description.
+2. Relevant source-code information.
+3. Error message.
+4. Debugging suggestions.
+5. Analysis or explanation.
+6. Resolution information.
+7. Report creation information.
+8. Status or progress information.
+
+Do not claim that all these fields are implemented
+unless confirmed in the application.
+
+============================================================
+9. TESTING AND VERIFICATION
+============================================================
+
+Important scenarios to verify:
+
+TEST 1: Extension Availability
+
+Check whether the extension is available in its intended
+development environment.
+
+TEST 2: Extension Activation
+
+Check whether the extension activates under its
+implemented activation conditions.
+
+TEST 3: Command Execution
+
+Check whether available extension commands respond
+correctly.
+
+TEST 4: Input Handling
+
+Check whether valid and invalid input are handled
+appropriately.
+
+TEST 5: Backend Communication
+
+Check whether the extension communicates with the
+required service where implemented.
+
+TEST 6: Response Handling
+
+Check whether returned information is displayed correctly.
+
+TEST 7: Service Failure
+
+Check how the extension behaves when a required service
+is unavailable.
+
+TEST 8: Reports
+
+Check whether available report functions display or
+generate the expected information.
+
+TEST 9: Error Messages
+
+Check whether failures produce understandable messages.
+
+A test must be marked PASS only after actual execution.
+
+============================================================
+10. SECURITY CONSIDERATIONS
+============================================================
+
+Important security considerations include:
+
+1. Protect API keys.
+2. Avoid exposing secrets in extension source code.
+3. Validate user inputs.
+4. Avoid sending unnecessary sensitive information.
+5. Handle service errors safely.
+6. Use authorized backend endpoints.
+7. Avoid logging credentials or secret values.
+
+============================================================
+11. TEAM COORDINATION
+============================================================
+
+AI Debugging Engine and Integration:
+Coordinate on the debugging response and AI workflow.
+
+Frontend, Dashboard, Login and UX:
+Coordinate on the presentation of debugging results
+and report-related user interfaces.
+
+Backend and Database:
+Coordinate on APIs, data exchange, storage and
+report-related backend functionality.
+
+Testing and Verification:
+Coordinate on test scenarios and verification of
+extension and report behavior.
+
+============================================================
+12. CONTRIBUTION SUMMARY
+============================================================
+
+Member: Sibani Padhi
+GitHub Username: sibani21
+
+Assigned Work:
+Copilot, VS Code Extension and Reports.
+
+Contribution Focus:
+Understanding, documenting, reviewing and supporting
+the editor integration and report-related functionality
+of DEBUGNEX.
+
+The purpose of this workstream is to make the debugging
+workflow easier to understand and use for developers.
+
+============================================================
+13. LIMITATIONS AND ACCURACY
+============================================================
+
+This documentation describes the assigned workstream.
+
+The existence of a planned feature does not prove that
+it has been implemented.
+
+Any functionality that has not been verified must be
+reported as planned, unavailable, or not yet tested,
+as appropriate.
+
+============================================================
+END OF MEMBER 3 DOCUMENTATION
+============================================================
