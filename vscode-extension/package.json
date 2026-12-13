@@ -53,10 +53,13 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./"
   },
-  "devDependencies": {
+    "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^4.1.1",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
