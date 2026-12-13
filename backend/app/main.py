@@ -299,14 +299,26 @@ async def analyze_project(
                 dependency_map
             )
 
-            static_language = finding.get("language", "unknown")
+            static_language = str(
+                finding.get("language") or "unknown"
+            ).strip().lower()
 
-            if static_language == "python":
-                requested_language = "python"
-            elif static_language in {"javascript", "typescript"}:
-                requested_language = "javascript"
-            else:
-                continue
+            language_aliases = {
+                "py": "python",
+                "js": "javascript",
+                "jsx": "javascript",
+                "ts": "typescript",
+                "tsx": "typescript",
+                "cpp": "c++",
+                "csharp": "c#",
+            }
+
+            requested_language = language_aliases.get(
+                static_language, static_language
+            )
+
+            if requested_language in {"", "unknown"}:
+                requested_language = "auto"
 
             ai_result = await analyze_with_gemini(
                 source_content,

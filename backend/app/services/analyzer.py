@@ -438,4 +438,87 @@ def analyze_content(content, requested_language="auto"):
 
     result.update(extract_diagnostic_location(content))
 
+
+    # Additional common error coverage. Keep existing confident diagnoses unchanged.
+    if isinstance(result, dict):
+        error_text = str(content).lower()
+        current_error = str(result.get("error_type", "")).lower()
+
+        # Give both valid choices when Python mixes numbers and text.
+        if (
+            current_error == "typeerror"
+            and "unsupported operand type(s)" in error_text
+            and "'int'" in error_text
+            and "'str'" in error_text
+        ):
+            result["suggested_fix"] = (
+                "Choose the result you want:\n"
+                "1. Numeric addition: return a + int(b)  # gives 30\n"
+                "2. Text joining: return str(a) + b  # gives '1020'\n"
+                "Use the first option for arithmetic and the second for text."
+            )
+            result["explanation"] = (
+                "Python cannot directly add an integer and a string. "
+                "Convert one value so both operands have the intended type."
+            )
+
+        # Add a diagnosis only when the existing analyzer did not recognise one.
+        elif current_error in ("", "unknown error"):
+            extra_errors = [
+                (
+                    "ZeroDivisionError",
+                    ("zerodivisionerror", "division by zero"),
+                    "Your code tried to divide a number by zero.",
+                    "Check that the denominator is not zero before dividing."
+                ),
+                (
+                    "AttributeError",
+                    ("attributeerror",),
+                    "Your code tried to use an attribute or method that the object does not have.",
+                    "Check the object's type and spelling of the attribute. Make sure the object is not None."
+                ),
+                (
+                    "ValueError",
+                    ("valueerror", "invalid literal for int", "could not convert string to float"),
+                    "A value has the right general type but is not valid for this operation.",
+                    "Validate the input before converting it. For example: try: number = int(value) except ValueError: handle_invalid_input()"
+                ),
+                (
+                    "FileNotFoundError",
+                    ("filenotfounderror", "no such file or directory"),
+                    "The program tried to open a file that could not be found.",
+                    "Check the file path and filename. Use an absolute path or confirm the file exists."
+                ),
+                (
+                    "ImportError",
+                    ("importerror", "cannot import name"),
+                    "Python could not import the requested name from a module.",
+                    "Check the imported name, module location, and package version."
+                ),
+                (
+                    "PermissionError",
+                    ("permissionerror", "permission denied"),
+                    "The program does not have permission to access this file or resource.",
+                    "Check file permissions and whether another application is locking the file."
+                ),
+                (
+                    "RangeError",
+                    ("rangeerror",),
+                    "JavaScript received a value outside the allowed range.",
+                    "Check the value and keep it within the range accepted by the function."
+                ),
+            ]
+
+            for name, patterns, explanation, fix in extra_errors:
+                if any(pattern in error_text for pattern in patterns):
+                    result.update({
+                        "error_type": name,
+                        "root_cause": explanation,
+                        "explanation": explanation,
+                        "suggested_fix": fix,
+                        "severity": "high",
+                        "confidence": 90
+                    })
+                    break
+
     return result
