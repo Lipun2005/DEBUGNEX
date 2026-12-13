@@ -2354,9 +2354,10 @@ function App({ authToken, currentUser }: AppProps) {
                         </div>
                         <p>
                           Error: {analysis.error_type} <br />
-                          Language: {analysis.language} <br />
-                          Severity: {analysis.severity} <br />
-                          Confidence: {analysis.confidence ?? 0}% <br />
+Language: {analysis.language} <br />
+Severity: {analysis.severity} <br />
+AI Engine: {analysis.engine === "hybrid-gemini" ? "Gemini AI + Rule-based" : analysis.engine ?? "Not reported"} <br />
+Confidence: {analysis.confidence ?? 0}% <br />
                           Rule-based confidence:{" "}
                           {analysis.static_confidence ??
                             analysis.confidence ??
