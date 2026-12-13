@@ -1,0 +1,452 @@
+============================================================
+DEBUGNEX PROJECT
+MEMBER 5 – BACKEND AND DATABASE DOCUMENTATION
+============================================================
+
+MEMBER INFORMATION
+------------------
+Name: Saipriya Sahoo
+GitHub Username: saipriya363
+Role: Backend and Database
+Project: DEBUGNEX
+
+============================================================
+1. INTRODUCTION
+============================================================
+
+The backend and database workstream is responsible for
+supporting the server-side processing and data management
+requirements of the DEBUGNEX application.
+
+The backend provides the logic and services required by
+the frontend and other application components.
+
+The database layer, where implemented, supports the
+storage and retrieval of application information.
+
+This document explains the assigned responsibilities,
+general architecture, important workflows, and verification
+requirements.
+
+The exact implementation must always be confirmed from
+the current repository source code.
+
+============================================================
+2. ROLE AND RESPONSIBILITIES
+============================================================
+
+The assigned responsibilities include:
+
+1. Understanding the backend architecture.
+2. Understanding server-side application logic.
+3. Reviewing API endpoints.
+4. Understanding request and response handling.
+5. Reviewing database architecture.
+6. Understanding data storage and retrieval.
+7. Reviewing validation and error handling.
+8. Understanding communication with AI services.
+9. Supporting frontend-backend integration.
+10. Documenting backend and database workflows.
+11. Coordinating with other developers.
+12. Supporting debugging and verification.
+
+============================================================
+3. UNDERSTANDING THE BACKEND
+============================================================
+
+The backend is the server-side part of an application.
+
+It receives requests, processes application logic,
+communicates with required services or data stores,
+and returns responses.
+
+In DEBUGNEX, the backend workstream supports the
+application's debugging-related functionality and
+communication between different modules.
+
+Important areas include:
+
+- Server initialization.
+- API routes.
+- Request processing.
+- Input validation.
+- Business logic.
+- Error handling.
+- External service communication.
+- Database operations, where implemented.
+- Response formatting.
+
+============================================================
+4. BACKEND REQUEST WORKFLOW
+============================================================
+
+A general request workflow:
+
+User performs an action
+        |
+        v
+Frontend sends an HTTP request
+        |
+        v
+Backend receives the request
+        |
+        v
+Request validation
+        |
+        v
+Application logic executes
+        |
+        v
+Required service or database is accessed
+        |
+        v
+Backend prepares a response
+        |
+        v
+Frontend receives the response
+
+The actual sequence may vary depending on the
+specific endpoint and application feature.
+
+============================================================
+5. API ENDPOINTS
+============================================================
+
+An API endpoint is an address through which an application
+can access a backend operation.
+
+Important API documentation details include:
+
+1. Endpoint path.
+2. HTTP method.
+3. Required request parameters.
+4. Request body.
+5. Authentication requirements, if applicable.
+6. Successful response format.
+7. Error response format.
+8. Validation rules.
+
+Examples of common HTTP methods:
+
+GET:
+Used to retrieve information.
+
+POST:
+Used to submit information or request an operation.
+
+PUT:
+Used to update an existing resource.
+
+PATCH:
+Used for partial updates.
+
+DELETE:
+Used to remove a resource.
+
+These are general HTTP concepts. Only methods actually
+implemented in DEBUGNEX should be documented as available
+project endpoints.
+
+============================================================
+6. REQUEST VALIDATION
+============================================================
+
+Request validation helps ensure that the backend receives
+appropriate input.
+
+Important checks include:
+
+- Required fields are present.
+- Input types are correct.
+- Values follow expected formats.
+- Empty values are handled appropriately.
+- Unsupported input is rejected safely.
+- Unexpected requests do not cause uncontrolled failures.
+
+Validation should be performed on the server even if
+the frontend also validates user input.
+
+============================================================
+7. DATABASE INTRODUCTION
+============================================================
+
+A database is used to organize and manage application data.
+
+Database-related responsibilities may include:
+
+1. Understanding the database technology.
+2. Reviewing the data structure.
+3. Understanding how records are stored.
+4. Understanding how records are retrieved.
+5. Reviewing data validation.
+6. Checking data consistency.
+7. Understanding database connectivity.
+8. Reviewing error handling.
+9. Understanding access restrictions.
+10. Documenting the data workflow.
+
+The actual database technology, tables, collections,
+and schemas must be identified from the repository.
+
+Do not assume that a particular database is used
+without checking the implementation.
+
+============================================================
+8. DATABASE OPERATIONS
+============================================================
+
+Common database operations include:
+
+CREATE:
+Adding a new record.
+
+READ:
+Retrieving an existing record.
+
+UPDATE:
+Changing stored information.
+
+DELETE:
+Removing a record.
+
+These operations are commonly known as CRUD.
+
+For DEBUGNEX, document only the operations that are
+actually implemented.
+
+Important verification questions:
+
+1. Is data saved correctly?
+2. Can stored information be retrieved?
+3. Are invalid records rejected?
+4. Are updates handled correctly?
+5. Are duplicate records handled appropriately?
+6. Are database failures communicated safely?
+
+============================================================
+9. BACKEND AND DATABASE INTEGRATION
+============================================================
+
+The backend may communicate with a database to store
+or retrieve application information.
+
+General workflow:
+
+Frontend request
+        |
+        v
+Backend API
+        |
+        v
+Validation and processing
+        |
+        v
+Database operation
+        |
+        v
+Database response
+        |
+        v
+Backend response
+        |
+        v
+Frontend display
+
+The actual implementation must be checked to determine
+which features use database storage.
+
+============================================================
+10. AI SERVICE INTEGRATION
+============================================================
+
+DEBUGNEX includes AI-assisted debugging functionality.
+
+The backend may be responsible for coordinating
+requests to an AI-related service.
+
+Important areas to understand include:
+
+1. How a debugging request is received.
+2. How the request is prepared.
+3. Which AI service is configured.
+4. How the service response is received.
+5. How errors are handled.
+6. How the response is returned to the frontend.
+
+The exact AI provider, model, and endpoint must be
+identified from the current implementation.
+
+Do not expose API keys or secret configuration values
+in documentation.
+
+============================================================
+11. ERROR HANDLING
+============================================================
+
+Backend error handling is important for application
+reliability.
+
+Common situations include:
+
+- Invalid request.
+- Missing required fields.
+- Unauthorized request.
+- Database connection failure.
+- AI service unavailable.
+- Network failure.
+- Unexpected server error.
+
+The backend should return appropriate error information
+without exposing sensitive internal configuration.
+
+============================================================
+12. SECURITY CONSIDERATIONS
+============================================================
+
+Important backend and database security practices include:
+
+1. Keep API keys in backend environment variables.
+2. Never expose private credentials in frontend code.
+3. Validate incoming requests.
+4. Apply authentication and authorization where required.
+5. Protect sensitive database information.
+6. Avoid logging passwords or secret values.
+7. Handle database errors safely.
+8. Restrict access to authorized operations.
+9. Avoid unsafe query construction.
+10. Protect production configuration.
+
+Only describe security controls as implemented after
+verifying the actual code.
+
+============================================================
+13. TESTING AND VERIFICATION
+============================================================
+
+Important scenarios include:
+
+TEST 1: Server Startup
+
+Verify that the backend starts without unexpected errors.
+
+TEST 2: API Availability
+
+Check whether implemented endpoints are reachable.
+
+TEST 3: Valid Request
+
+Submit valid input and verify the expected response.
+
+TEST 4: Invalid Request
+
+Submit invalid input and check validation behavior.
+
+TEST 5: Missing Fields
+
+Verify that required fields are checked.
+
+TEST 6: Database Connection
+
+Check whether the application can connect to its
+configured database.
+
+TEST 7: Data Storage
+
+Verify that supported records are saved correctly.
+
+TEST 8: Data Retrieval
+
+Verify that stored information can be retrieved.
+
+TEST 9: AI Service Failure
+
+Check the backend response when an AI service is
+unavailable.
+
+TEST 10: Error Handling
+
+Verify that failures are handled without exposing
+sensitive information.
+
+A test should be marked PASS only after actual execution.
+
+============================================================
+14. ENVIRONMENT CONFIGURATION
+============================================================
+
+Environment configuration allows the application to
+manage settings separately from source code.
+
+Examples may include:
+
+- Server port.
+- Database connection configuration.
+- AI service configuration.
+- API credentials.
+- Application environment.
+
+Sensitive values must remain private.
+
+Documentation should describe configuration variable
+names and their purpose only when appropriate. Never
+include actual secret values.
+
+============================================================
+15. TEAM COORDINATION
+============================================================
+
+AI Debugging Engine and Integration:
+Coordinate on AI request processing, debugging logic,
+and backend integration.
+
+Frontend, Dashboard, Login and UX:
+Coordinate on API requirements, request formats,
+response formats, and frontend communication.
+
+Copilot, VS Code Extension and Reports:
+Coordinate on extension communication and report-related
+backend requirements.
+
+Testing and Verification:
+Coordinate on API testing, database testing,
+integration testing, and defect verification.
+
+============================================================
+16. CONTRIBUTION SUMMARY
+============================================================
+
+Member: Saipriya Sahoo
+GitHub Username: saipriya363
+
+Assigned Responsibility:
+Backend and Database.
+
+Contribution Focus:
+Understanding, documenting and supporting server-side
+processing, API communication, data management,
+service integration, error handling and security.
+
+The objective is to ensure that the backend and
+database components support the overall DEBUGNEX
+application reliably.
+
+============================================================
+17. LIMITATIONS AND ACCURACY
+============================================================
+
+This document describes the backend and database
+responsibility assigned to this team member.
+
+The exact database technology, endpoint names,
+data models, and implementation details must be
+verified against the actual project source code.
+
+Do not claim that a planned feature has been implemented
+unless it can be demonstrated.
+
+Do not report tests as passed unless they have
+actually been executed and verified.
+
+============================================================
+END OF MEMBER 5 DOCUMENTATION
+============================================================
