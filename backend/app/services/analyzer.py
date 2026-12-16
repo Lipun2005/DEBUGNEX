@@ -157,7 +157,7 @@ def extract_diagnostic_location(content):
     if dotnet_match:
         return {"error_line": int(dotnet_match.group(2)), "file_path": dotnet_match.group(1).strip(), "source_context": None, "location_confidence": 95}
 
-    go_match = re.search(r'(?m)^\s*(.+?\.go):(\d+)(?::\d+)?(?:\s|$)', content)
+    go_match = re.search(r'(?m)^\s*(.+?\.go):(\d+)(?::\d+)?(?::|\s|$)', content)
     if go_match:
         return {"error_line": int(go_match.group(2)), "file_path": go_match.group(1).strip(), "source_context": None, "location_confidence": 90}
 
@@ -165,7 +165,7 @@ def extract_diagnostic_location(content):
     if rust_match:
         return {"error_line": int(rust_match.group(2)), "file_path": rust_match.group(1).strip(), "source_context": None, "location_confidence": 95}
 
-    php_match = re.search(r'\bin\s+(.+?\.php)\s+on\s+line\s+(\d+)', content, re.IGNORECASE)
+    php_match = re.search(r'(?:\bin\s+)?(.+?\.php)\s+on\s+line\s+(\d+)', content, re.IGNORECASE)
     if php_match:
         return {"error_line": int(php_match.group(2)), "file_path": php_match.group(1).strip(), "source_context": None, "location_confidence": 95}
 
@@ -606,6 +606,7 @@ def analyze_content(content, requested_language="auto"):
                     })
                     break
 
+    result = _apply_extended_error_rules(result, content)
     return result
 
 
@@ -711,6 +712,4 @@ def _apply_extended_error_rules(result, content):
                 "analysis_source": "Extended rule engine"
             })
             break
-    result = _apply_extended_error_rules(result, content)
-
     return result
