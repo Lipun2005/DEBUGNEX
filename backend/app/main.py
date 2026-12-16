@@ -25,6 +25,8 @@ from app.schemas import (
     ChatRequest,
     RegisterRequest,
     LoginRequest,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
 )
 from app.database import (
     initialize_database,
@@ -43,12 +45,19 @@ from app.database import (
     create_user,
     get_user_by_email,
     get_user_by_id,
+    save_password_reset_otp,
+    get_password_reset_otp,
+    increment_password_reset_attempts,
+    delete_password_reset_otp,
+    update_user_password,
 )
+from app.services.email_service import send_password_reset_otp
 from app.services.auth_service import (
     hash_password,
     verify_password,
     create_access_token,
     get_current_user,
+    hash_password_reset_otp,
 )
 from app.services.analyzer import analyze_content
 from app.services.project_analyzer import (
@@ -147,6 +156,120 @@ def login(request: LoginRequest):
             "email": user["email"]
         }
     }
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(request: ForgotPasswordRequest):
+    from datetime import datetime, timedelta, timezone
+    import re
+    import secrets
+
+    email = request.email.strip().lower()
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+
+    # Return the same response for unknown accounts to avoid email enumeration.
+    generic_response = {
+        "message": "If an account exists for this email, a reset code will be sent."
+    }
+
+    smtp_ready = all(os.getenv(key, "").strip() for key in (
+        "SMTP_USERNAME", "SMTP_PASSWORD"
+    ))
+    if not smtp_ready:
+        raise HTTPException(
+            status_code=503,
+            detail="Password reset email is not configured on the server."
+        )
+
+    user = get_user_by_email(email)
+    if not user:
+        return generic_response
+
+    now = datetime.now(timezone.utc)
+    previous = get_password_reset_otp(email)
+    if previous:
+        try:
+            previous_created = datetime.fromisoformat(previous["created_at"])
+            if previous_created.tzinfo is None:
+                previous_created = previous_created.replace(tzinfo=timezone.utc)
+            if now - previous_created < timedelta(seconds=60):
+                return generic_response
+        except (TypeError, ValueError):
+            pass
+
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = (now + timedelta(minutes=10)).isoformat()
+    created_at = now.isoformat()
+    otp_hash = hash_password_reset_otp(email, otp)
+
+    save_password_reset_otp(email, otp_hash, expires_at, created_at)
+    try:
+        send_password_reset_otp(email, otp)
+    except Exception as error:
+        delete_password_reset_otp(email)
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to send the reset email. Check the server email configuration."
+        ) from error
+
+    return generic_response
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(request: ResetPasswordRequest):
+    from datetime import datetime, timezone
+    import hmac
+    import re
+
+    email = request.email.strip().lower()
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+
+    record = get_password_reset_otp(email)
+    if not record:
+        raise HTTPException(
+            status_code=400,
+            detail="The reset code is invalid or expired. Request a new code."
+        )
+
+    if record["attempts"] >= 5:
+        delete_password_reset_otp(email)
+        raise HTTPException(
+            status_code=429,
+            detail="Too many incorrect attempts. Request a new reset code."
+        )
+
+    try:
+        expires_at = datetime.fromisoformat(record["expires_at"])
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        delete_password_reset_otp(email)
+        raise HTTPException(status_code=400, detail="The reset code is invalid.")
+
+    if datetime.now(timezone.utc) >= expires_at:
+        delete_password_reset_otp(email)
+        raise HTTPException(
+            status_code=400,
+            detail="The reset code has expired. Request a new code."
+        )
+
+    increment_password_reset_attempts(email)
+    supplied_hash = hash_password_reset_otp(email, request.otp)
+    if not hmac.compare_digest(supplied_hash, record["otp_hash"]):
+        latest = get_password_reset_otp(email)
+        if latest and latest["attempts"] >= 5:
+            delete_password_reset_otp(email)
+        raise HTTPException(status_code=400, detail="The reset code is incorrect.")
+
+    password_hash = hash_password(request.new_password)
+    if not update_user_password(email, password_hash):
+        delete_password_reset_otp(email)
+        raise HTTPException(status_code=404, detail="Account not found.")
+
+    delete_password_reset_otp(email)
+    return {"message": "Password updated successfully. You can now sign in."}
 
 
 @app.get("/api/auth/me")
