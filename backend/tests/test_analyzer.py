@@ -95,5 +95,55 @@ class TestJavaScriptAnalysis(unittest.TestCase):
         self.assertEqual(result["error_type"], "SyntaxError")
 
 
+    def test_extended_python_errors(self):
+        cases = {
+            "ZeroDivisionError: division by zero": "ZeroDivisionError",
+            "AttributeError: 'NoneType' object has no attribute 'name'": "AttributeError",
+            "ValueError: invalid literal for int()": "ValueError",
+            "FileNotFoundError: [Errno 2] No such file": "FileNotFoundError",
+            "RecursionError: maximum recursion depth exceeded": "RecursionError",
+        }
+        for message, expected in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual(analyze_content(message, "python")["error_type"], expected)
+
+    def test_extended_javascript_and_node_errors(self):
+        cases = {
+            "TypeError: Cannot read properties of null (reading 'id')": "TypeError",
+            "RangeError: Maximum call stack size exceeded": "RangeError",
+            "Error [ERR_MODULE_NOT_FOUND]: Cannot find module": "ModuleNotFoundError",
+            "UnhandledPromiseRejection: request failed": "UnhandledPromiseRejection",
+            "Error: connect ECONNREFUSED 127.0.0.1:8000": "ECONNREFUSED",
+        }
+        for message, expected in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual(analyze_content(message, "javascript")["error_type"], expected)
+
+    def test_java_dotnet_and_database_errors(self):
+        cases = [
+            ("java", "java.lang.NullPointerException", "NullPointerException"),
+            ("csharp", "System.InvalidOperationException", "InvalidOperationException"),
+            ("sql", "ERROR: syntax error at or near SELECT", "SQL Syntax Error"),
+            ("sql", "sqlite3.OperationalError: no such table: users", "Database Object Not Found"),
+        ]
+        for language, message, expected in cases:
+            with self.subTest(message=message):
+                self.assertEqual(analyze_content(message, language)["error_type"], expected)
+
+    def test_extract_additional_stack_trace_locations(self):
+        samples = [
+            ("at com.example.App.run(App.java:42)", "App.java", 42),
+            ("   at Example.Service.Run() in C:\\\\src\\\\Service.cs:line 17", "C:\\\\src\\\\Service.cs", 17),
+            ("--> src/main.rs:12:5", "src/main.rs", 12),
+            ("/var/www/index.php on line 31", "/var/www/index.php", 31),
+            ("src/main.go:27:4: undefined: value", "src/main.go", 27),
+        ]
+        for trace, expected_file, expected_line in samples:
+            with self.subTest(trace=trace):
+                location = extract_diagnostic_location(trace)
+                self.assertEqual(location["file_path"], expected_file)
+                self.assertEqual(location["error_line"], expected_line)
+
+
 if __name__ == "__main__":
     unittest.main()
