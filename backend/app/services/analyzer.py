@@ -148,7 +148,36 @@ def extract_diagnostic_location(content):
     except Exception:
         pass
 
-    # 5. Safe fallback
+
+    java_match = re.search(r'\bat\s+.*?\(([^()\s]+\.java):(\d+)\)', content)
+    if java_match:
+        return {"error_line": int(java_match.group(2)), "file_path": java_match.group(1), "source_context": None, "location_confidence": 95}
+
+    dotnet_match = re.search(r'\bin\s+(.+?\.(?:cs|fs|vb)):\s*line\s+(\d+)', content, re.IGNORECASE)
+    if dotnet_match:
+        return {"error_line": int(dotnet_match.group(2)), "file_path": dotnet_match.group(1).strip(), "source_context": None, "location_confidence": 95}
+
+    go_match = re.search(r'(?m)^\s*(.+?\.go):(\d+)(?::\d+)?(?:\s|$)', content)
+    if go_match:
+        return {"error_line": int(go_match.group(2)), "file_path": go_match.group(1).strip(), "source_context": None, "location_confidence": 90}
+
+    rust_match = re.search(r'(?m)^\s*-->\s+(.+?\.rs):(\d+):\d+', content)
+    if rust_match:
+        return {"error_line": int(rust_match.group(2)), "file_path": rust_match.group(1).strip(), "source_context": None, "location_confidence": 95}
+
+    php_match = re.search(r'\bin\s+(.+?\.php)\s+on\s+line\s+(\d+)', content, re.IGNORECASE)
+    if php_match:
+        return {"error_line": int(php_match.group(2)), "file_path": php_match.group(1).strip(), "source_context": None, "location_confidence": 95}
+
+    ruby_match = re.search(r'(?m)^\s*(.+?\.rb):(\d+)(?::in\b|$)', content)
+    if ruby_match:
+        return {"error_line": int(ruby_match.group(2)), "file_path": ruby_match.group(1).strip(), "source_context": None, "location_confidence": 90}
+
+    native_match = re.search(r'(?m)^\s*(.+?\.(?:c|cc|cpp|cxx|h|hpp)):(\d+):\d+:\s*(?:fatal\s+)?error:', content, re.IGNORECASE)
+    if native_match:
+        return {"error_line": int(native_match.group(2)), "file_path": native_match.group(1).strip(), "source_context": None, "location_confidence": 95}
+
+    # Safe fallback
     return {
         "error_line": None,
         "file_path": None,
@@ -520,5 +549,82 @@ def analyze_content(content, requested_language="auto"):
                         "confidence": 90
                     })
                     break
+
+    return result
+
+
+def _apply_extended_error_rules(result, content):
+    """Recognise common runtime, compiler, framework, and database errors."""
+    if result.get("error_type") != "Unknown error":
+        return result
+    text = str(content).lower()
+    rules = [
+        ("ZeroDivisionError", ("zerodivisionerror", "division by zero"), "A division operation used a zero denominator.", "Validate the denominator before division and handle the zero case.", "high"),
+        ("AttributeError", ("attributeerror",), "An object does not provide the requested attribute or method.", "Check the object's type, value, and attribute name; guard against None where appropriate.", "medium"),
+        ("ValueError", ("valueerror", "invalid literal for int", "could not convert string to float"), "A value is incompatible with the requested conversion or operation.", "Validate and normalise input before conversion; handle invalid values explicitly.", "medium"),
+        ("FileNotFoundError", ("filenotfounderror", "no such file or directory"), "A requested file or directory could not be found.", "Check the path, working directory, spelling, and file-existence assumptions.", "medium"),
+        ("ImportError", ("importerror", "cannot import name"), "A requested symbol could not be imported from a module.", "Check the symbol name, package version, module path, and circular imports.", "high"),
+        ("PermissionError", ("permissionerror", "permission denied"), "The process does not have permission to access a resource.", "Check operating-system permissions and run with only the minimum required access.", "high"),
+        ("OSError", ("oserror",), "The operating system reported a file or resource operation failure.", "Inspect the underlying OS error, resource path, and permissions.", "medium"),
+        ("RecursionError", ("recursionerror", "maximum recursion depth exceeded"), "Recursive calls exceeded the interpreter's recursion limit.", "Find the recursive cycle and add a correct base case or use iteration.", "high"),
+        ("OverflowError", ("overflowerror",), "A numeric operation exceeded the supported range.", "Review numeric bounds and use an appropriate numeric representation.", "medium"),
+        ("AssertionError", ("assertionerror",), "An assertion condition evaluated to false.", "Check the violated invariant and the input/state that reached the assertion.", "medium"),
+        ("UnicodeDecodeError", ("unicodedecodeerror",), "Bytes could not be decoded using the selected character encoding.", "Confirm the file encoding and decode with the correct encoding; handle malformed bytes.", "medium"),
+        ("ConnectionError", ("connectionerror", "connection refused", "connectionreseterror"), "A network connection could not be established or maintained.", "Check host, port, service availability, network access, and retry policy.", "high"),
+        ("TimeoutError", ("timeouterror", "timed out"), "An operation did not complete before its timeout.", "Check service latency and network conditions; use bounded retries and suitable timeouts.", "medium"),
+        ("MemoryError", ("memoryerror", "out of memory"), "The process could not allocate the required memory.", "Reduce data size, stream large inputs, and inspect retained objects.", "high"),
+        ("TypeError", ("cannot read properties of undefined", "cannot read properties of null", "is not a function", "err_invalid_arg_type"), "An operation received a value of an unexpected type or attempted to access an unavailable value.", "Validate the value before use, check asynchronous data, and confirm the expected type.", "high"),
+        ("ReferenceError", ("referenceerror", "is not defined"), "The runtime cannot resolve an identifier in the current scope.", "Check spelling, declaration order, imports, and lexical scope.", "medium"),
+        ("RangeError", ("rangeerror", "invalid array length", "maximum call stack size exceeded"), "A value or operation exceeded an allowed range.", "Validate bounds and input sizes; inspect recursion for stack overflow.", "high"),
+        ("URIError", ("urierror",), "A URI encoding or decoding operation received malformed input.", "Validate URI input and use matching encode/decode operations.", "medium"),
+        ("ModuleNotFoundError", ("err_module_not_found", "cannot find module"), "Node.js could not resolve a requested module.", "Check the package installation, import path, package exports, and module type.", "high"),
+        ("UnhandledPromiseRejection", ("unhandledpromiserejection", "unhandled promise rejection"), "A Promise rejected without a handled rejection path.", "Await the Promise or attach a catch handler and handle expected failures.", "high"),
+        ("ENOENT", ("enoent:",), "Node.js could not find a requested filesystem path.", "Verify the path and working directory, and handle missing files explicitly.", "medium"),
+        ("EACCES", ("eacces:",), "Node.js was denied access to a filesystem resource.", "Check ownership and permissions without granting unnecessary privileges.", "high"),
+        ("ECONNREFUSED", ("econnrefused",), "The target service refused the network connection.", "Confirm the service is running and the host and port are correct.", "high"),
+        ("NullPointerException", ("nullpointerexception",), "Java code dereferenced a null reference.", "Identify the null value at the reported frame and validate or initialise it before use.", "high"),
+        ("ArrayIndexOutOfBoundsException", ("arrayindexoutofboundsexception",), "An array was accessed outside its valid index range.", "Check the array length and loop bounds before indexing.", "high"),
+        ("IndexOutOfBoundsException", ("indexoutofboundsexception",), "A collection or sequence was accessed outside its valid range.", "Validate the index against the collection size.", "high"),
+        ("NumberFormatException", ("numberformatexception",), "A string could not be parsed as the requested numeric type.", "Validate the input format and handle parsing failures.", "medium"),
+        ("ClassCastException", ("classcastexception",), "A value was cast to an incompatible runtime type.", "Check the actual type and use safe type checks or polymorphism.", "high"),
+        ("IllegalArgumentException", ("illegalargumentexception",), "A method received an argument outside its accepted contract.", "Validate arguments at the call site and inspect the method's preconditions.", "medium"),
+        ("IllegalStateException", ("illegalstateexception",), "An operation was invoked while an object was in an invalid state.", "Check the object's lifecycle and call order.", "medium"),
+        ("ConcurrentModificationException", ("concurrentmodificationexception",), "A collection was structurally modified while it was being iterated.", "Use an iterator's supported mutation methods or a suitable concurrent collection.", "high"),
+        ("NullReferenceException", ("nullreferenceexception",), "Code attempted to access a member through a null reference.", "Inspect the value at the reported frame and validate or initialise it before access.", "high"),
+        ("IndexOutOfRangeException", ("indexoutofrangeexception",), "An array index was outside the valid range.", "Check array bounds and collection length before indexing.", "high"),
+        ("ArgumentNullException", ("argumentnullexception",), "A required method argument was null.", "Validate required arguments at the boundary and provide a meaningful error.", "medium"),
+        ("InvalidOperationException", ("invalidoperationexception",), "An operation is invalid for the object's current state.", "Check the object's state and the method's documented preconditions.", "medium"),
+        ("FormatException", ("formatexception",), "An input string was not in the expected format.", "Validate input and use safe parsing methods with explicit error handling.", "medium"),
+        ("UnauthorizedAccessException", ("unauthorizedaccessexception",), "The process lacks permission to access the requested resource.", "Check resource permissions and application identity.", "high"),
+        ("GoPanic", ("panic:", "runtime error: invalid memory address or nil pointer dereference", "slice bounds out of range", "index out of range"), "The Go program panicked because an operation violated a runtime safety condition.", "Inspect the panic message and first application frame; validate pointers and slice/index bounds.", "high"),
+        ("RustPanic", ("panicked at", "index out of bounds", "called result::unwrap() on an err value"), "The Rust program panicked after an operation encountered an invalid state.", "Inspect the panic location and replace unchecked assumptions with explicit error handling where appropriate.", "high"),
+        ("PHP Fatal Error", ("fatal error:", "uncaught error:", "uncaught typeerror:"), "PHP terminated after an uncaught fatal error or exception.", "Read the first application frame and inspect the reported file and line; handle the underlying exception.", "high"),
+        ("NoMethodError", ("nomethoderror",), "Ruby attempted to call a method that is unavailable on the receiver.", "Check the receiver's value and type before invoking the method.", "medium"),
+        ("LoadError", ("loaderror",), "Ruby could not load the requested file or library.", "Check the require path, gem installation, and active Ruby environment.", "high"),
+        ("SQL Syntax Error", ("syntax error at or near", "you have an error in your sql syntax", "sqlite_error: near"), "The database parser rejected the SQL statement.", "Inspect the reported token and nearby SQL; use parameterised queries for values.", "high"),
+        ("Database Object Not Found", ("no such table", "undefined table", "invalid object name"), "The query references a table or database object that is unavailable.", "Check schema, migrations, database selection, and exact object naming.", "high"),
+        ("Database Column Not Found", ("no such column", "unknown column", "undefined column"), "The query references a column that is unavailable in the selected table or view.", "Check the schema and migrations, then confirm the column name.", "high"),
+        ("Unique Constraint Violation", ("unique constraint failed", "duplicate key value violates unique constraint", "duplicate entry"), "The operation violates a uniqueness constraint.", "Check for an existing record or use a deliberate upsert/conflict strategy.", "medium"),
+        ("Foreign Key Constraint Violation", ("foreign key constraint failed", "violates foreign key constraint"), "The operation references a related record that does not satisfy a foreign-key constraint.", "Create or select the referenced record first and verify relationship identifiers.", "high"),
+        ("Database Connection Error", ("could not connect to server", "connection to server", "database is locked"), "The application could not access the database reliably.", "Check database availability, connection settings, locking, and transaction duration.", "high"),
+    ]
+    for error_name, patterns, explanation, fix, severity in rules:
+        if any(pattern in text for pattern in patterns):
+            result.update({
+                "error_type": error_name,
+                "severity": severity,
+                "root_cause": explanation,
+                "explanation": explanation,
+                "suggested_fix": fix,
+                "confidence": 88,
+                "prevention_tips": [
+                    "Keep the complete error message and stack trace.",
+                    "Validate inputs and assumptions at system boundaries.",
+                    "Add a regression test for the failure scenario."
+                ],
+                "analysis_source": "Extended rule engine"
+            })
+            break
+    result = _apply_extended_error_rules(result, content)
 
     return result
