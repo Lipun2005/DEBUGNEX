@@ -165,7 +165,7 @@ def forgot_password(request: ForgotPasswordRequest):
     import secrets
 
     email = request.email.strip().lower()
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
 
     # Return the same response for unknown accounts to avoid email enumeration.
@@ -223,7 +223,7 @@ def reset_password(request: ResetPasswordRequest):
     import re
 
     email = request.email.strip().lower()
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
 
     record = get_password_reset_otp(email)
