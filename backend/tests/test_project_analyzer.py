@@ -605,5 +605,27 @@ def test_archive_accepts_additional_common_source_languages():
     assert "src/main.dart" in result["analyzed_files"]
     assert "scripts/check.sh" in result["analyzed_files"]
 
+
+def test_python_ast_static_rules_detect_literal_runtime_errors_with_lines():
+    archive = create_zip({
+        "src/bugs.py": (
+            "ratio = 10 / 0\\n"
+            "total = '10' + 5\\n"
+            "bad_index = [1, 2][3]\\n"
+            "missing_key = {'name': 'Ada'}['age']\\n"
+            "count = int('abc')\\n"
+        )
+    })
+
+    result = analyze_project_archive(archive)
+    findings = result["findings"]
+    errors_by_type = {item["error_type"]: item["error_line"] for item in findings}
+
+    assert errors_by_type["ZeroDivisionError"] == 1
+    assert errors_by_type["TypeError"] == 2
+    assert errors_by_type["IndexError"] == 3
+    assert errors_by_type["KeyError"] == 4
+    assert errors_by_type["ValueError"] == 5
+
 if __name__ == "__main__":
     unittest.main()
