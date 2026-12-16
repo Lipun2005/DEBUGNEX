@@ -54,6 +54,118 @@ def check_python_syntax(file_path: str, content: str) -> dict | None:
         }
 
 
+def check_python_static_issues(file_path: str, content: str) -> list[dict]:
+    """Find only high-confidence Python errors provable from literal AST values."""
+    try:
+        tree = ast.parse(content, filename=file_path)
+    except SyntaxError:
+        return []
+
+    lines = content.splitlines()
+    findings = []
+
+    def add_finding(node, error_type, root_cause, suggested_fix):
+        line = getattr(node, "lineno", None)
+        context = lines[line - 1].strip() if line and line <= len(lines) else None
+        findings.append({
+            "file_path": file_path,
+            "language": "python",
+            "error_type": error_type,
+            "severity": "high",
+            "root_cause": root_cause,
+            "explanation": root_cause,
+            "suggested_fix": suggested_fix,
+            "error_line": line,
+            "source_context": context,
+            "confidence": 96,
+            "analysis_source": "Python AST static rules"
+        })
+
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod))
+            and isinstance(node.right, ast.Constant)
+            and node.right.value == 0
+        ):
+            add_finding(
+                node,
+                "ZeroDivisionError",
+                "A division or modulo operation uses the literal value zero as its denominator.",
+                "Check the denominator before the operation and handle the zero case explicitly."
+            )
+            continue
+
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left = node.left
+            right = node.right
+            if (
+                isinstance(left, ast.Constant)
+                and isinstance(right, ast.Constant)
+                and {type(left.value), type(right.value)} == {str, int}
+            ):
+                add_finding(
+                    node,
+                    "TypeError",
+                    "The expression adds a string literal and an integer literal, which Python does not allow.",
+                    "Choose the intended behavior: convert the numeric text to int/float for arithmetic, or convert the integer to str for concatenation."
+                )
+                continue
+
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            index = node.slice.value
+            target = node.value
+
+            if isinstance(target, (ast.List, ast.Tuple)) and isinstance(index, int):
+                length = len(target.elts)
+                if index >= length or index < -length:
+                    add_finding(
+                        node,
+                        "IndexError",
+                        f"The literal sequence has {length} item(s), but index {index} is outside its valid range.",
+                        "Use an index within the sequence bounds or check the sequence length before indexing."
+                    )
+                    continue
+
+            if isinstance(target, ast.Dict):
+                literal_keys = [
+                    key.value for key in target.keys
+                    if isinstance(key, ast.Constant)
+                ]
+                if (
+                    len(literal_keys) == len(target.keys)
+                    and index not in literal_keys
+                ):
+                    add_finding(
+                        node,
+                        "KeyError",
+                        f"The literal dictionary does not contain the requested key {index!r}.",
+                        "Use an existing key, check membership first, or use dict.get() with an appropriate default."
+                    )
+                    continue
+
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"int", "float"}
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            value = node.args[0].value
+            try:
+                int(value) if node.func.id == "int" else float(value)
+            except (ValueError, OverflowError):
+                add_finding(
+                    node,
+                    "ValueError",
+                    f"The literal string {value!r} cannot be converted using {node.func.id}().",
+                    "Validate the input format or handle ValueError before converting."
+                )
+
+    return findings
+
+
 
 def _check_tree_sitter_syntax(file_path: str, content: str) -> dict | None:
     """Fallback syntax diagnostics when the TypeScript npm compiler is absent."""
@@ -844,6 +956,11 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
 
             if syntax_finding:
                 findings.append(syntax_finding)
+                continue
+
+            static_findings = check_python_static_issues(file_path, content)
+            if static_findings:
+                findings.extend(static_findings[:20])
                 continue
 
         elif extension in {".js", ".jsx", ".ts", ".tsx"}:
