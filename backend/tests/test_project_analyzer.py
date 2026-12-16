@@ -590,3 +590,20 @@ def calculate_total(items):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_archive_accepts_additional_common_source_languages(self):
+        archive = create_zip({
+            "src/Main.kt": "fun main() { println(\"hello\") }",
+            "src/App.swift": "import Foundation\nprint(\"hello\")",
+            "src/main.dart": "void main() { print('hello'); }",
+            "scripts/check.sh": "echo hello",
+        })
+
+        result = analyze_project_archive(archive)
+
+        self.assertEqual(result["project_file_count"], 4)
+        self.assertIn("src/Main.kt", result["analyzed_files"])
+        self.assertIn("src/App.swift", result["analyzed_files"])
+        self.assertIn("src/main.dart", result["analyzed_files"])
+        self.assertIn("scripts/check.sh", result["analyzed_files"])
