@@ -70,7 +70,8 @@ from app.services.test_generator import generate_tests
 from app.services.gemini_service import (
     chat_with_gemini,
     stream_chat_with_gemini,
-    analyze_with_gemini
+    analyze_with_gemini,
+    generate_tests_with_gemini
 )
 app = FastAPI(
     title="DEBUGNEX API",
@@ -548,17 +549,32 @@ def history(current_user: dict = Depends(get_current_user)):
 
 
 @app.post("/api/tests/generate")
-def generate_analysis_tests(
+async def generate_analysis_tests(
     request: TestGenerationRequest,
     current_user: dict = Depends(get_current_user)
 ):
     try:
-        return generate_tests(
+        result = generate_tests(
             error_type=request.error_type,
             language=request.language,
             corrected_code=request.corrected_code,
             original_code=request.original_code
         )
+
+        ai_result = await generate_tests_with_gemini(
+            error_type=request.error_type,
+            language=request.language,
+            corrected_code=request.corrected_code,
+            original_code=request.original_code
+        )
+
+        if ai_result is not None:
+            return {**result, **ai_result}
+
+        result["engine"] = "rule-based (Gemini unavailable)"
+        result["ai_assisted"] = False
+        return result
+
     except Exception as error:
         raise HTTPException(
             status_code=500,
