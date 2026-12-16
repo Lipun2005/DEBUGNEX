@@ -238,6 +238,16 @@ def _initialize_sqlite(connection):
         )
     """)
 
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_otps (
+            email TEXT PRIMARY KEY,
+            otp_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """)
+
 
 def _initialize_postgres(connection):
     connection.execute("""
@@ -308,6 +318,16 @@ def _initialize_postgres(connection):
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (conversation_id)
                 REFERENCES conversations(id) ON DELETE CASCADE
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_otps (
+            email TEXT PRIMARY KEY,
+            otp_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
         )
     """)
 
@@ -482,3 +502,55 @@ def get_user_by_id(user_id):
             WHERE id = ?
         """, (user_id,)).fetchone()
         return dict(row) if row else None
+
+
+
+def save_password_reset_otp(email, otp_hash, expires_at, created_at):
+    with get_connection() as connection:
+        connection.execute("""
+            INSERT INTO password_reset_otps (
+                email, otp_hash, expires_at, attempts, created_at
+            ) VALUES (?, ?, ?, 0, ?)
+            ON CONFLICT(email) DO UPDATE SET
+                otp_hash = excluded.otp_hash,
+                expires_at = excluded.expires_at,
+                attempts = 0,
+                created_at = excluded.created_at
+        """, (email.lower().strip(), otp_hash, expires_at, created_at))
+
+
+def get_password_reset_otp(email):
+    with get_connection() as connection:
+        row = connection.execute("""
+            SELECT email, otp_hash, expires_at, attempts, created_at
+            FROM password_reset_otps
+            WHERE email = ?
+        """, (email.lower().strip(),)).fetchone()
+        return dict(row) if row else None
+
+
+def increment_password_reset_attempts(email):
+    with get_connection() as connection:
+        connection.execute("""
+            UPDATE password_reset_otps
+            SET attempts = attempts + 1
+            WHERE email = ?
+        """, (email.lower().strip(),))
+
+
+def delete_password_reset_otp(email):
+    with get_connection() as connection:
+        connection.execute("""
+            DELETE FROM password_reset_otps
+            WHERE email = ?
+        """, (email.lower().strip(),))
+
+
+def update_user_password(email, password_hash):
+    with get_connection() as connection:
+        cursor = connection.execute("""
+            UPDATE users
+            SET password_hash = ?
+            WHERE email = ?
+        """, (password_hash, email.lower().strip()))
+        return cursor.rowcount > 0
