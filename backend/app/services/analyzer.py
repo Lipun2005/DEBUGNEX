@@ -234,6 +234,24 @@ def detect_language(content, requested="auto"):
     if re.search(r"\.js:\d+|ReferenceError|Cannot read properties", content):
         return "javascript"
 
+    # Infer languages from diagnostic formats when the user leaves language on auto.
+    if re.search(r"(?i)(?:java\.lang\.[A-Za-z]+Exception|Exception in thread \"|\.java:\d+)", content):
+        return "java"
+    if re.search(r"(?i)(?:unhandled exception\.\s+system\.|\.cs:\s*line\s+\d+)", content):
+        return "csharp"
+    if re.search(r"(?i)(?:panic:|runtime error:.*(?:nil pointer|index out of range))", content) and re.search(r"\.go:\d+", content):
+        return "go"
+    if re.search(r"(?i)(?:panicked at|error\[E\d+\])", content) and re.search(r"\.rs:\d+", content):
+        return "rust"
+    if re.search(r"(?i)(?:php fatal error:|uncaught (?:error|typeerror):|\.php on line \d+)", content):
+        return "php"
+    if re.search(r"(?i)(?:no method error|loaderror:|\.rb:\d+:in)", content):
+        return "ruby"
+    if re.search(r"(?i)(?:sqlstate\[|syntax error at or near|no such table|duplicate key value violates)", content):
+        return "sql"
+    if re.search(r"(?i)(?:undefined reference to|collect2: error:|ld returned \d+ exit status)", content):
+        return "cpp" if re.search(r"\.cpp|\.cc|\.cxx", content) else "c"
+
     # C#
     if re.search(r"\busing\s+System\b", content):
         return "csharp"
