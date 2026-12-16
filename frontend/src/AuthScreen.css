@@ -1067,3 +1067,57 @@
     opacity: 0;
   }
 }
+
+.auth-password-toggle,
+.auth-forgot,
+.auth-back {
+  border: 0;
+  background: transparent;
+  color: var(--forge-copper-light);
+  font: 600 10px 'DM Mono', monospace;
+  cursor: pointer;
+}
+
+.auth-password-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  color: #aeb5a8;
+}
+
+.auth-password-toggle:hover,
+.auth-forgot:hover,
+.auth-back:hover {
+  color: #fff0df;
+}
+
+.auth-forgot {
+  align-self: flex-end;
+  padding: 0;
+  margin-top: -8px;
+}
+
+.auth-back {
+  display: block;
+  margin: 24px auto 18px;
+  padding: 8px 12px;
+}
+
+.auth-help {
+  margin: 0;
+  color: #aeb5a8;
+  font: 11px/1.7 'DM Sans', sans-serif;
+}
+
+.auth-notice {
+  padding: 11px 13px;
+  border: 1px solid rgba(151, 190, 133, .25);
+  border-left: 3px solid #9bbf85;
+  border-radius: 5px;
+  background: rgba(151, 190, 133, .08);
+  color: #c6e0b8;
+  font-size: 11px;
+  line-height: 1.6;
+}
