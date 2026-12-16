@@ -269,10 +269,15 @@ def test_password_reset_rejects_incorrect_otp(client, monkeypatch):
     register(client)
     monkeypatch.setenv("SMTP_USERNAME", "debugnex@example.test")
     monkeypatch.setenv("SMTP_PASSWORD", "test-smtp-password")
+    sent = {}
+
+    def capture_email(email, otp):
+        sent["otp"] = otp
+
     monkeypatch.setattr(
         main_module,
         "send_password_reset_otp",
-        lambda email, otp: None,
+        capture_email,
     )
 
     assert client.post(
@@ -280,11 +285,12 @@ def test_password_reset_rejects_incorrect_otp(client, monkeypatch):
         json={"email": "one@example.test"},
     ).status_code == 200
 
+    wrong_otp = "000000" if sent["otp"] != "000000" else "000001"
     response = client.post(
         "/api/auth/reset-password",
         json={
             "email": "one@example.test",
-            "otp": "000000",
+            "otp": wrong_otp,
             "new_password": "NewStrongPass456!",
         },
     )
