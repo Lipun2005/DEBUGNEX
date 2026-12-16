@@ -309,7 +309,7 @@ if (passwordIdleTimer) window.clearTimeout(passwordIdleTimer);
               PASSWORD
               <span className="auth-input">
                 <LockKeyhole size={16} />
-                <input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Minimum 8 characters" minLength={8} maxLength={128} autoComplete={mode === "login" ? "current-password" : "new-password"} required />
+                <input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="8+ characters, upper/lowercase and number" minLength={8} maxLength={128} pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}" title="Use at least 8 characters with uppercase, lowercase, and a number." autoComplete={mode === "login" ? "current-password" : "new-password"} required />
                 <button type="button" className="auth-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(value => !value)}>
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -334,7 +334,7 @@ if (passwordIdleTimer) window.clearTimeout(passwordIdleTimer);
                 NEW PASSWORD
                 <span className="auth-input">
                   <LockKeyhole size={16} />
-                  <input type={showPassword ? "text" : "password"} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} maxLength={128} autoComplete="new-password" required />
+                  <input type={showPassword ? "text" : "password"} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="8+ characters, upper/lowercase and number" minLength={8} maxLength={128} pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}" title="Use at least 8 characters with uppercase, lowercase, and a number." autoComplete="new-password" required />
                   <button type="button" className="auth-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(value => !value)}>
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
