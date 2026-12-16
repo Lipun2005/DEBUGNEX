@@ -211,3 +211,94 @@ def test_project_analysis_is_saved_to_owner_history_only(
         item["project_name"] != "sample-project.zip"
         for item in second_items
     )
+
+
+def test_password_reset_email_otp_changes_password_and_is_single_use(
+    client,
+    monkeypatch,
+):
+    registered = register(client).json()
+    sent = {}
+
+    def capture_email(email, otp):
+        sent["email"] = email
+        sent["otp"] = otp
+
+    monkeypatch.setenv("SMTP_USERNAME", "debugnex@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-smtp-password")
+    monkeypatch.setattr(main_module, "send_password_reset_otp", capture_email)
+
+    requested = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "ONE@example.test"},
+    )
+
+    assert requested.status_code == 200
+    assert sent["email"] == "one@example.test"
+    assert len(sent["otp"]) == 6
+
+    stored = database.get_password_reset_otp("one@example.test")
+    assert stored is not None
+    assert stored["otp_hash"] != sent["otp"]
+
+    reset = client.post(
+        "/api/auth/reset-password",
+        json={
+            "email": "one@example.test",
+            "otp": sent["otp"],
+            "new_password": "NewStrongPass456!",
+        },
+    )
+    assert reset.status_code == 200
+
+    old_login = client.post(
+        "/api/auth/login",
+        json={"email": "one@example.test", "password": "StrongPass123!"},
+    )
+    new_login = client.post(
+        "/api/auth/login",
+        json={"email": "one@example.test", "password": "NewStrongPass456!"},
+    )
+
+    assert old_login.status_code == 401
+    assert new_login.status_code == 200
+    assert database.get_password_reset_otp("one@example.test") is None
+
+
+def test_password_reset_rejects_incorrect_otp(client, monkeypatch):
+    register(client)
+    monkeypatch.setenv("SMTP_USERNAME", "debugnex@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-smtp-password")
+    monkeypatch.setattr(
+        main_module,
+        "send_password_reset_otp",
+        lambda email, otp: None,
+    )
+
+    assert client.post(
+        "/api/auth/forgot-password",
+        json={"email": "one@example.test"},
+    ).status_code == 200
+
+    response = client.post(
+        "/api/auth/reset-password",
+        json={
+            "email": "one@example.test",
+            "otp": "000000",
+            "new_password": "NewStrongPass456!",
+        },
+    )
+    assert response.status_code == 400
+
+
+def test_forgot_password_does_not_reveal_unknown_accounts(client, monkeypatch):
+    monkeypatch.setenv("SMTP_USERNAME", "debugnex@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-smtp-password")
+
+    response = client.post(
+        "/api/auth/forgot-password",
+        json={"email": "unknown@example.test"},
+    )
+
+    assert response.status_code == 200
+    assert "If an account exists" in response.json()["message"]
