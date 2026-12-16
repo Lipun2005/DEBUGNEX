@@ -28,12 +28,12 @@ DEBUGNEX aims to make this process easier by combining deterministic analysis wi
 
 ## Key Features
 
-- User authentication and analysis history.
+- User authentication, analysis history, and email OTP password reset (when SMTP is configured).
 - Rule-based code analysis for supported error patterns.
 - Gemini API-assisted diagnosis and explanations.
 - Hybrid analysis response when a usable Gemini result is returned.
 - Suggested fixes and corrected-code recommendations when available.
-- Diagnostic file, line, and source-context information when it can be identified.
+- Diagnostic file, line, and source-context information when it can be identified, including supported compiler and stack-trace formats.
 - Prevention tips.
 - Downloadable PDF analysis reports.
 - Project-analysis and VS Code-related workflows included in the repository.
@@ -149,6 +149,7 @@ Configure the required values in `backend/.env`:
 - `DEBUGNEX_AUTH_SECRET` — A long, randomly generated authentication secret.
 - `DEBUGNEX_CORS_ORIGINS` — Allowed frontend origins.
 - `DEBUGNEX_DB_PATH` — SQLite database path when SQLite is used.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` — optional SMTP settings for email OTP password reset. Gmail users can use a free App Password with two-step verification enabled; store it only in private environment variables, never in Git.
 
 Never commit `backend/.env` or expose real API keys and secrets. Keep `backend/.env.example` limited to placeholder values.
 
@@ -211,7 +212,7 @@ Open the local URL printed by Vite in the terminal.
 | Gitleaks source and Git history scans | No leaks detected in scanned areas |
 | Live application incognito test | Passed |
 
-**Still requiring verification:** Automated backend regression tests and fix-execution verification.
+**Verification status:** Automated backend regression tests run in the repository CI workflow. Submitted code is not executed automatically for safety; static verification results must not be described as proof of runtime correctness.
 
 Run the checks supported by the current repository before submitting. The following commands were used during development:
 
