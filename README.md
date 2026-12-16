@@ -31,6 +31,7 @@ DEBUGNEX aims to make this process easier by combining deterministic analysis wi
 - User authentication, analysis history, and email OTP password reset (when SMTP is configured).
 - Rule-based code analysis for supported error patterns.
 - Gemini API-assisted diagnosis and explanations.
+- Gemini-assisted regression-test suggestions when the free-tier API is available, with rule-based fallback when it is unavailable or rate-limited.
 - Hybrid analysis response when a usable Gemini result is returned.
 - Suggested fixes and corrected-code recommendations when available.
 - Diagnostic file, line, and source-context information when it can be identified, including supported compiler and stack-trace formats.
