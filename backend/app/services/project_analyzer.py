@@ -52,6 +52,65 @@ def check_python_syntax(file_path: str, content: str) -> dict | None:
 
 
 
+def _check_tree_sitter_syntax(file_path: str, content: str) -> dict | None:
+    """Fallback syntax diagnostics when the TypeScript npm compiler is absent."""
+    extension = Path(file_path).suffix.lower()
+    try:
+        from tree_sitter import Language, Parser
+        import tree_sitter_javascript
+        import tree_sitter_typescript
+
+        if extension == ".tsx":
+            grammar = tree_sitter_typescript.language_tsx()
+            language = "typescript"
+        elif extension == ".ts":
+            grammar = tree_sitter_typescript.language_typescript()
+            language = "typescript"
+        else:
+            grammar = tree_sitter_javascript.language()
+            language = "javascript"
+
+        parser = Parser(Language(grammar))
+        tree = parser.parse(content.encode("utf-8"))
+        if not tree.root_node.has_error:
+            return None
+
+        pending = [tree.root_node]
+        error_node = None
+        while pending:
+            node = pending.pop(0)
+            if node.type == "ERROR" or node.is_missing:
+                error_node = node
+                break
+            pending[0:0] = node.children
+
+        row = error_node.start_point.row if error_node else 0
+        column = error_node.start_point.column if error_node else 0
+        source_lines = content.splitlines()
+        source_context = source_lines[row].strip() if row < len(source_lines) else None
+
+        return {
+            "file_path": file_path,
+            "language": language,
+            "error_type": "JavaScript/TypeScript Syntax Error",
+            "severity": "high",
+            "root_cause": (
+                f"Tree-sitter found invalid or incomplete syntax near line {row + 1}."
+            ),
+            "suggested_fix": (
+                "Review the reported line and its preceding statement for "
+                "missing expressions, delimiters, or malformed syntax."
+            ),
+            "error_line": row + 1,
+            "error_column": column + 1,
+            "source_context": source_context,
+            "confidence": 92,
+            "analysis_source": "Tree-sitter"
+        }
+    except Exception:
+        return None
+
+
 def check_typescript_syntax(file_path: str, content: str) -> dict | None:
     project_root = Path(__file__).resolve().parents[3]
     typescript_path = (
@@ -62,7 +121,7 @@ def check_typescript_syntax(file_path: str, content: str) -> dict | None:
     )
 
     if not typescript_path.exists():
-        return None
+        return _check_tree_sitter_syntax(file_path, content)
 
     extension = Path(file_path).suffix.lower()
 
@@ -130,10 +189,10 @@ process.stdin.on("end", () => {{
         diagnostics = json.loads(completed.stdout)
 
     except (subprocess.SubprocessError, json.JSONDecodeError):
-        return None
+        return _check_tree_sitter_syntax(file_path, content)
 
     if not diagnostics:
-        return None
+        return _check_tree_sitter_syntax(file_path, content)
 
     first_error = diagnostics[0]
 
