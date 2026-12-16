@@ -19,7 +19,7 @@ MAX_FILES = 100
 
 ALLOWED_EXTENSIONS = {
     ".py", ".js", ".jsx", ".ts", ".tsx",
-    ".java", ".c", ".cpp", ".h", ".cs",
+    ".java", ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".cs",
     ".go", ".rs", ".php", ".rb", ".kt", ".kts",
     ".swift", ".dart", ".scala", ".sh", ".bash",
     ".r", ".lua", ".pl", ".ex", ".exs", ".hs",
@@ -802,7 +802,11 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
         ".tsx": "typescript",
         ".java": "java",
         ".c": "c",
+        ".cc": "cpp",
         ".cpp": "cpp",
+        ".cxx": "cpp",
+        ".h": "c",
+        ".hpp": "cpp",
         ".cs": "csharp",
         ".go": "go",
         ".rs": "rust",
