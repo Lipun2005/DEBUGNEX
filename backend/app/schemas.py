@@ -1,6 +1,7 @@
 
+import re
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AnalyzeRequest(BaseModel):
@@ -60,6 +61,13 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=8, max_length=128)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_strength(cls, value: str) -> str:
+        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\\d", value):
+            raise ValueError("Password must include uppercase, lowercase, and a number.")
+        return value
+
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
@@ -75,3 +83,10 @@ class ResetPasswordRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     otp: str = Field(pattern=r"^\d{6}$")
     new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password_strength(cls, value: str) -> str:
+        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\\d", value):
+            raise ValueError("Password must include uppercase, lowercase, and a number.")
+        return value
