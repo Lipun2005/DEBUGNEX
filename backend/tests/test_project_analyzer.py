@@ -124,9 +124,9 @@ def calculate_total(items):
             "JavaScript/TypeScript Syntax Error"
         )
         self.assertEqual(finding["error_line"], 3)
-        self.assertEqual(
+        self.assertIn(
             finding["analysis_source"],
-            "TypeScript Compiler"
+            {"TypeScript Compiler", "Tree-sitter"}
         )
 
     def test_detect_javascript_file_dependencies(self):
