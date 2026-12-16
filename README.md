@@ -36,6 +36,7 @@ DEBUGNEX aims to make this process easier by combining deterministic analysis wi
 - Diagnostic file, line, and source-context information when it can be identified, including supported compiler and stack-trace formats.
 - Prevention tips.
 - Downloadable PDF analysis reports.
+- ZIP project intake for Python, JavaScript/TypeScript, Java, C/C++, C#, Go, Rust, PHP, Ruby, Kotlin, Swift, Dart, Scala, shell, R, Lua, Perl, Elixir, Haskell, and common web/config files; diagnostic depth varies by language.
 - Project-analysis and VS Code-related workflows included in the repository.
 
 ### Important limitations
@@ -44,6 +45,7 @@ DEBUGNEX aims to make this process easier by combining deterministic analysis wi
 - Generated regression tests may be manual suggestions; they are not necessarily executed automatically.
 - A suggested fix must not be treated as verified unless the application explicitly reports a successful verification result.
 - Diagnostic locations and confidence values depend on the available source and analysis method; they are not guarantees of correctness.
+- Rule coverage is pattern-based and language-dependent. DEBUGNEX cannot guarantee detection or repair of every possible compile-time, runtime, framework, or business-logic error.
 
 ## Technology Stack
 
