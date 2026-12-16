@@ -64,7 +64,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
-        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\\d", value):
+        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\d", value):
             raise ValueError("Password must include uppercase, lowercase, and a number.")
         return value
 
@@ -87,6 +87,6 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password_strength(cls, value: str) -> str:
-        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\\d", value):
+        if not re.search(r"[a-z]", value) or not re.search(r"[A-Z]", value) or not re.search(r"\d", value):
             raise ValueError("Password must include uppercase, lowercase, and a number.")
         return value
