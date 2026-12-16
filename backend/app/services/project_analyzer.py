@@ -20,7 +20,10 @@ MAX_FILES = 100
 ALLOWED_EXTENSIONS = {
     ".py", ".js", ".jsx", ".ts", ".tsx",
     ".java", ".c", ".cpp", ".h", ".cs",
-    ".go", ".rs", ".php", ".rb",
+    ".go", ".rs", ".php", ".rb", ".kt", ".kts",
+    ".swift", ".dart", ".scala", ".sh", ".bash",
+    ".r", ".lua", ".pl", ".ex", ".exs", ".hs",
+    ".m", ".mm", ".vue", ".svelte",
     ".html", ".css", ".json", ".xml",
     ".yaml", ".yml", ".toml", ".sql"
 }
@@ -804,7 +807,24 @@ def analyze_project_archive(archive_bytes: bytes) -> dict:
         ".go": "go",
         ".rs": "rust",
         ".php": "php",
-        ".rb": "ruby"
+        ".rb": "ruby",
+        ".kt": "kotlin",
+        ".kts": "kotlin",
+        ".swift": "swift",
+        ".dart": "dart",
+        ".scala": "scala",
+        ".sh": "bash",
+        ".bash": "bash",
+        ".r": "r",
+        ".lua": "lua",
+        ".pl": "perl",
+        ".ex": "elixir",
+        ".exs": "elixir",
+        ".hs": "haskell",
+        ".m": "objective-c",
+        ".mm": "objective-c++",
+        ".vue": "javascript",
+        ".svelte": "javascript"
     }
 
     for file_path, content in extracted_files.items():
