@@ -212,7 +212,7 @@ Open the local URL printed by Vite in the terminal.
 | Gitleaks source and Git history scans | No leaks detected in scanned areas |
 | Live application incognito test | Passed |
 
-**Verification status:** Automated backend regression tests run in the repository CI workflow. Submitted code is not executed automatically for safety; static verification results must not be described as proof of runtime correctness.
+**Verification status:** A GitHub Actions CI workflow is configured to run automated backend regression tests. Submitted code is not executed automatically for safety; static verification results must not be described as proof of runtime correctness.
 
 Run the checks supported by the current repository before submitting. The following commands were used during development:
 
