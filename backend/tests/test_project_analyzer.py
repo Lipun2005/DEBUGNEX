@@ -609,11 +609,11 @@ def test_archive_accepts_additional_common_source_languages():
 def test_python_ast_static_rules_detect_literal_runtime_errors_with_lines():
     archive = create_zip({
         "src/bugs.py": (
-            "ratio = 10 / 0\\n"
-            "total = '10' + 5\\n"
-            "bad_index = [1, 2][3]\\n"
-            "missing_key = {'name': 'Ada'}['age']\\n"
-            "count = int('abc')\\n"
+            "ratio = 10 / 0\n"
+            "total = '10' + 5\n"
+            "bad_index = [1, 2][3]\n"
+            "missing_key = {'name': 'Ada'}['age']\n"
+            "count = int('abc')\n"
         )
     })
 
