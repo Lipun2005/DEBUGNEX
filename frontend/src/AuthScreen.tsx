@@ -300,7 +300,7 @@ if (passwordIdleTimer) window.clearTimeout(passwordIdleTimer);
             EMAIL ADDRESS
             <span className="auth-input">
               <Mail size={16} />
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" disabled={mode === "reset"} required />
             </span>
           </label>
 
