@@ -164,3 +164,12 @@ def get_current_user(
         )
 
     return user
+
+
+def hash_password_reset_otp(email: str, otp: str) -> str:
+    """Hash a one-time code while binding it to the account email."""
+    return hmac.new(
+        _get_secret(),
+        f"password-reset:{email.lower().strip()}:{otp}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
