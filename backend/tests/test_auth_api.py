@@ -308,3 +308,72 @@ def test_forgot_password_does_not_reveal_unknown_accounts(client, monkeypatch):
 
     assert response.status_code == 200
     assert "If an account exists" in response.json()["message"]
+
+
+def test_test_generation_falls_back_to_rule_engine_when_gemini_unavailable(
+    client,
+    monkeypatch,
+):
+    account = register(client).json()
+    headers = {"Authorization": f"Bearer {account['access_token']}"}
+
+    async def no_gemini(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(main_module, "generate_tests_with_gemini", no_gemini)
+
+    response = client.post(
+        "/api/tests/generate",
+        headers=headers,
+        json={
+            "language": "python",
+            "error_type": "TypeError",
+            "original_code": "total = '10' + 5",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["engine"] == "rule-based (Gemini unavailable)"
+    assert response.json()["execution_status"] == "not_run"
+    assert response.json()["ai_assisted"] is False
+
+
+def test_test_generation_uses_validated_gemini_suggestions_when_available(
+    client,
+    monkeypatch,
+):
+    account = register(client).json()
+    headers = {"Authorization": f"Bearer {account['access_token']}"}
+
+    async def gemini_result(*args, **kwargs):
+        return {
+            "test_cases": [{
+                "name": "Reject mixed numeric and text addition",
+                "input": "integer 10 plus string '5'",
+                "expected": "An explicit conversion is required",
+                "purpose": "Protect against the reported TypeError",
+            }],
+            "test_code": None,
+            "engine": "gemini-assisted-test-generation",
+            "ai_assisted": True,
+            "status": "generated",
+            "execution_status": "not_run",
+            "message": "AI-assisted test suggestions generated; not executed.",
+        }
+
+    monkeypatch.setattr(main_module, "generate_tests_with_gemini", gemini_result)
+
+    response = client.post(
+        "/api/tests/generate",
+        headers=headers,
+        json={
+            "language": "python",
+            "error_type": "TypeError",
+            "original_code": "total = '10' + 5",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ai_assisted"] is True
+    assert response.json()["engine"] == "gemini-assisted-test-generation"
+    assert response.json()["execution_status"] == "not_run"
