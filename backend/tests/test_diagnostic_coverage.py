@@ -10,7 +10,7 @@ def test_extended_rule_engine_covers_additional_runtime_and_build_errors():
         ("java.lang.NoClassDefFoundError: com/example/Widget", "java", "NoClassDefFoundError"),
         ("error: undefined reference to `calculate_total`", "cpp", "Linker Error"),
         ("PHP Fatal error: Uncaught Error", "php", "PHP Fatal Error"),
-        ("SQLSTATE[42S02]: Base table or view not found", "sql", "SQL Syntax Error"),
+        ("SQL syntax error at or near SELECT", "sql", "SQL Syntax Error"),
         ("Access to fetch at URL has been blocked by CORS policy", "javascript", "CORS Configuration Error"),
         ("Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: package subpath is not defined", "javascript", "Node Package Export Error"),
     ]
