@@ -177,6 +177,44 @@ def extract_diagnostic_location(content):
     if native_match:
         return {"error_line": int(native_match.group(2)), "file_path": native_match.group(1).strip(), "source_context": None, "location_confidence": 95}
 
+    # Compiler and linter diagnostics (TypeScript, ESLint, GCC/Clang, Python).
+    compiler_patterns = [
+        (r"(?m)^(.+?\.(?:ts|tsx|js|jsx))\((\d+),(\d+)\):\s*error\s+TS\d+", 2, 90),
+        (r"(?m)^(.+?\.(?:py|pyi)):(\d+):(\d+):\s*(?:error|warning):", 2, 90),
+        (r"(?m)^(.+?\.(?:js|jsx|ts|tsx)):(\d+):(\d+):\s*(?:error|warning)", 2, 90),
+        (r"(?m)^(.+?\.(?:c|cc|cpp|cxx|h|hpp)):(\d+):(\d+):\s*(?:fatal\s+)?error:", 2, 95),
+        (r"(?m)^(.+?\.(?:js|jsx|ts|tsx))\s+(\d+):(\d+)\s+error", 2, 85),
+    ]
+    for pattern, line_group, confidence in compiler_patterns:
+        diagnostic = re.search(pattern, content, re.IGNORECASE)
+        if diagnostic:
+            line_number = int(diagnostic.group(line_group))
+            source_lines = content.splitlines()
+            context = (
+                source_lines[line_number - 1].strip()
+                if 0 < line_number <= len(source_lines)
+                else None
+            )
+            return {
+                "error_line": line_number,
+                "file_path": diagnostic.group(1).strip(),
+                "source_context": context,
+                "location_confidence": confidence
+            }
+
+    # Browser/dev-server stack frames that omit the "at" prefix.
+    generic_frame = re.search(
+        r"(?m)^\s*((?:[A-Za-z]:)?[^\n]*?\.(?:js|jsx|ts|tsx|mjs|cjs)):(\d+):(\d+)\s*$",
+        content
+    )
+    if generic_frame:
+        return {
+            "error_line": int(generic_frame.group(2)),
+            "file_path": generic_frame.group(1).strip(),
+            "source_context": None,
+            "location_confidence": 85
+        }
+
     # Safe fallback
     return {
         "error_line": None,
@@ -607,6 +645,36 @@ def _apply_extended_error_rules(result, content):
         ("Unique Constraint Violation", ("unique constraint failed", "duplicate key value violates unique constraint", "duplicate entry"), "The operation violates a uniqueness constraint.", "Check for an existing record or use a deliberate upsert/conflict strategy.", "medium"),
         ("Foreign Key Constraint Violation", ("foreign key constraint failed", "violates foreign key constraint"), "The operation references a related record that does not satisfy a foreign-key constraint.", "Create or select the referenced record first and verify relationship identifiers.", "high"),
         ("Database Connection Error", ("could not connect to server", "connection to server", "database is locked"), "The application could not access the database reliably.", "Check database availability, connection settings, locking, and transaction duration.", "high"),
+        ("IndentationError", ("indentationerror", "unexpected indent", "unindent does not match"), "Python indentation is inconsistent or invalid for the surrounding block.", "Use consistent indentation (prefer four spaces) and align statements with their intended block.", "high"),
+        ("TabError", ("taberror", "inconsistent use of tabs and spaces"), "Python source mixes tabs and spaces for indentation.", "Convert indentation to spaces consistently and configure the editor to insert spaces.", "high"),
+        ("StopIteration", ("stopiteration",), "An iterator was exhausted or StopIteration escaped from a generator.", "Check iterator exhaustion and use a normal termination condition; inside generators return instead of raising StopIteration.", "medium"),
+        ("NotImplementedError", ("notimplementederror",), "A method or code path is intentionally unimplemented or uses an abstract placeholder.", "Implement the required method or avoid calling the placeholder until it is implemented.", "medium"),
+        ("UnboundLocalError", ("unboundlocalerror",), "A local variable is read before it has been assigned in the current function scope.", "Assign the variable on every path before reading it, and check for accidental local shadowing.", "high"),
+        ("AssertionError", ("assertionerror",), "An assertion condition evaluated to false.", "Inspect the violated invariant and the input or state that reached the assertion.", "medium"),
+        ("NoClassDefFoundError", ("noclassdeffounderror",), "The Java runtime could not load a class required at runtime.", "Check runtime dependencies, classpath/module-path configuration, and version compatibility.", "high"),
+        ("ClassNotFoundException", ("classnotfoundexception",), "The Java class loader could not locate a requested class.", "Add the dependency to the runtime classpath and verify the fully qualified class name.", "high"),
+        ("StackOverflowError", ("stackoverflowerror",), "The Java call stack was exhausted, commonly due to unbounded recursion.", "Find the recursive cycle and add a correct base case or replace recursion with iteration.", "high"),
+        ("OutOfMemoryError", ("outofmemoryerror", "java heap space"), "The Java virtual machine could not allocate the required memory.", "Inspect retained objects and data volume; optimise memory use before changing heap limits.", "high"),
+        ("SQLException", ("sqlexception", "sqlstate"), "A database operation failed and the database driver reported an SQL exception.", "Inspect the SQL state and nested database message; validate schema, parameters, and transaction state.", "high"),
+        ("Linker Error", ("undefined reference to", "unresolved external symbol", "ld returned", "linker command failed"), "The linker could not resolve a required symbol or library.", "Check function definitions, linked libraries, build configuration, and compatible compiler/toolchain versions.", "high"),
+        ("Segmentation Fault", ("segmentation fault", "segfault", "access violation"), "The process accessed memory outside a valid region.", "Inspect pointer lifetime, array bounds, and ownership; reproduce with a debugger and memory-safety tooling.", "high"),
+        ("C++ Standard Library Range Error", ("std::out_of_range", "basic_string::substr", "vector::_m_range_check"), "A C++ standard-library operation received an index or range outside valid bounds.", "Validate indices against container size and check iterator validity before access.", "high"),
+        ("C++ Allocation Failure", ("std::bad_alloc",), "A C++ allocation request could not be satisfied.", "Reduce peak allocations, release unused resources, and inspect unexpectedly large data structures.", "high"),
+        ("Node Package Export Error", ("err_package_path_not_exported", "package path not exported"), "A Node.js import targets a package subpath that the package does not expose.", "Use a documented exported entry point or update the package version/import path.", "medium"),
+        ("Node ESM Compatibility Error", ("err_require_esm", "require() of es module"), "CommonJS require() attempted to load an ES module.", "Use import syntax or a compatible dynamic import, and align the project module configuration.", "medium"),
+        ("Node DNS Resolution Error", ("enotfound", "getaddrinfo enotfound"), "DNS could not resolve the requested host name.", "Verify the hostname, DNS configuration, and network connectivity.", "high"),
+        ("Node Network Timeout", ("etimedout", "econnreset", "socket hang up"), "A network operation timed out or the connection was reset.", "Check service availability and network conditions; use bounded retries and suitable timeouts.", "high"),
+        ("Node HTTP Headers Sent Error", ("err_http_headers_sent", "headers already sent"), "The server attempted to modify a response after headers had already been sent.", "Ensure each request path sends exactly one response and returns after sending it.", "high"),
+        ("Node Invalid URL", ("err_invalid_url", "invalid url"), "A URL parser rejected the supplied URL or its components.", "Validate and encode URL components, and include the required scheme and host.", "medium"),
+        ("Django Missing Model or Table", ("doesnotexist", "programmingerror: relation", "operationalerror: no such table"), "The Django ORM or database query references a missing record or database object.", "Check migrations, model filters, database selection, and whether the expected record exists.", "high"),
+        ("Django Template Missing", ("templatedoesnotexist", "template does not exist"), "The framework could not locate the requested template.", "Check the template filename, configured template directories, and application registration.", "medium"),
+        ("HTTP Authentication Error", ("401 unauthorized", "http 401"), "The request was rejected because valid authentication credentials were missing or invalid.", "Check the token or credentials, expiry, authentication header, and server-side identity configuration.", "high"),
+        ("HTTP Permission Error", ("403 forbidden", "http 403"), "The authenticated request is not authorised to access the resource.", "Check role/permission policy and resource ownership; do not bypass access controls.", "high"),
+        ("HTTP Resource Not Found", ("404 not found", "http 404"), "The requested route or resource could not be found.", "Check the URL, route registration, resource identifier, and deployment base path.", "medium"),
+        ("HTTP Rate Limit", ("429 too many requests", "http 429", "rate limit exceeded"), "The service rejected the request because a rate limit was exceeded.", "Respect Retry-After when supplied, reduce request frequency, and apply bounded backoff.", "medium"),
+        ("HTTP Server Error", ("500 internal server error", "http 500"), "The server failed while processing the request; the status alone does not identify the root cause.", "Inspect the server-side traceback and request correlation logs; avoid exposing secrets in logs.", "high"),
+        ("Authentication Token Expired", ("token has expired", "jwt expired", "expired signature"), "The authentication token is expired or outside its validity window.", "Obtain a fresh token through the supported authentication flow and check clock synchronisation.", "medium"),
+        ("CORS Configuration Error", ("cors policy", "access-control-allow-origin", "blocked by cors"), "The browser blocked a cross-origin request because the server's CORS policy did not permit it.", "Allow only the required frontend origin and verify preflight methods and headers on the API.", "high"),
     ]
     for error_name, patterns, explanation, fix, severity in rules:
         if any(pattern in text for pattern in patterns):
